@@ -31,10 +31,10 @@ ApplicationWindow {
     Settings {
         id: settings
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/interval-timer.ini"
-        property int prepSeconds: 10   // délai avant la première répétition (0 = aucun)
-        property int workSeconds: 30
-        property int restSeconds: 15
-        property int rounds: 8         // nombre de répétitions (0 = sans fin)
+        property int prepSeconds: 20   // délai avant la première répétition (0 = aucun)
+        property int workSeconds: 50
+        property int restSeconds: 90
+        property int rounds: 4         // nombre de répétitions (0 = sans fin)
     }
 
     // ---- État ------------------------------------------------------------
