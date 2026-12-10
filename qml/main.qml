@@ -8,9 +8,9 @@ import QtCore
 ApplicationWindow {
     id: win
     width: 500
-    height: 760
+    height: 820
     minimumWidth: 400
-    minimumHeight: 600
+    minimumHeight: 620
     visible: true
     title: "Minuteur fractionné"
     color: theme.bg
@@ -51,7 +51,7 @@ ApplicationWindow {
 
     // ---- Types d'étape -----------------------------------------------------
     // La couleur et le son dépendent du type. Préparation : jouée seulement à
-    // la première répétition, sans bip (elle démarre avec le clic).
+    // la première répétition de son bloc, sans bip.
     readonly property var types: [
         { key: "prep", name: "Préparation" },
         { key: "work", name: "Travail" },
@@ -69,72 +69,101 @@ ApplicationWindow {
     Settings {
         id: settings
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/interval-timer.ini"
-        property string steps: ""      // étapes d'une répétition, en JSON
-        property int rounds: 4         // nombre de répétitions (0 = sans fin)
+        property string blocks: ""     // blocs de la séance, en JSON
         property bool voice: true      // annonces vocales
     }
 
-    // Étapes d'une répétition, dans l'ordre : { label, type, seconds }.
-    ListModel { id: stepModel }
+    // Séance = suite de blocs { name, rounds (0 = sans fin), steps }, chaque
+    // bloc ayant sa liste d'étapes { label, type, seconds }.
+    ListModel { id: blockModel }
 
-    // Étapes par défaut, reprises des anciens réglages fixes s'ils existent.
-    function defaultSteps() {
-        const old = (k, d) => { const v = settings.value(k, d); return v === undefined ? d : Number(v) }
-        const prep = old("prepSeconds", 20), work = old("workSeconds", 50)
-        const work2 = old("work2Seconds", 0), trans = old("transSeconds", 0)
-        const rest = old("restSeconds", 90)
-        const out = []
-        if (prep > 0) out.push({ label: "Préparation", type: "prep", seconds: prep })
-        out.push({ label: work2 > 0 ? "Travail 1" : "Travail", type: "work", seconds: work })
-        if (trans > 0) out.push({ label: "Transition", type: "trans", seconds: trans })
-        if (work2 > 0) {
-            out.push({ label: "Travail 2", type: "work", seconds: work2 })
-            if (trans > 0) out.push({ label: "Transition", type: "trans", seconds: trans })
+    function stepsOf(b) { return blockModel.get(b).steps }
+    readonly property bool multiBlock: blockModel.count > 1
+
+    // Ancien format (une liste d'étapes et un nombre de répétitions, ou les
+    // réglages fixes d'avant) : repris dans un seul bloc « Circuit ».
+    function legacyBlocks() {
+        const old = (k, d) => { const v = settings.value(k, d); return v === undefined ? d : v }
+        let steps = null
+        try { steps = JSON.parse(old("steps", "")) } catch (e) { }
+        if (!Array.isArray(steps) || steps.length === 0) {
+            const n = (k, d) => Number(old(k, d))
+            const prep = n("prepSeconds", 20), work = n("workSeconds", 50)
+            const work2 = n("work2Seconds", 0), trans = n("transSeconds", 0)
+            const rest = n("restSeconds", 90)
+            steps = []
+            if (prep > 0) steps.push({ label: "Préparation", type: "prep", seconds: prep })
+            steps.push({ label: work2 > 0 ? "Travail 1" : "Travail", type: "work", seconds: work })
+            if (trans > 0) steps.push({ label: "Transition", type: "trans", seconds: trans })
+            if (work2 > 0) {
+                steps.push({ label: "Travail 2", type: "work", seconds: work2 })
+                if (trans > 0) steps.push({ label: "Transition", type: "trans", seconds: trans })
+            }
+            steps.push({ label: "Récupération", type: "rest", seconds: rest })
         }
-        out.push({ label: "Récupération", type: "rest", seconds: rest })
-        return out
+        return [{ name: "Circuit", rounds: Number(old("rounds", 4)), steps: steps }]
     }
 
-    function loadSteps() {
+    function cleanStep(s) {
+        return {
+            label: String(s.label ?? ""),
+            type: typeKeys.includes(s.type) ? s.type : "work",
+            seconds: Math.max(0, Number(s.seconds) || 0)
+        }
+    }
+
+    function loadBlocks() {
         let list = null
-        try { list = JSON.parse(settings.steps) } catch (e) { }
+        try { list = JSON.parse(settings.blocks) } catch (e) { }
         if (!Array.isArray(list) || list.length === 0)
-            list = defaultSteps()
-        stepModel.clear()
-        for (const s of list)
-            stepModel.append({
-                label: String(s.label ?? ""),
-                type: typeKeys.includes(s.type) ? s.type : "work",
-                seconds: Math.max(0, Number(s.seconds) || 0)
+            list = legacyBlocks()
+        blockModel.clear()
+        for (const b of list) {
+            const steps = (Array.isArray(b.steps) ? b.steps : []).map(cleanStep)
+            if (steps.length === 0)
+                steps.push(cleanStep({ type: "work", seconds: 30 }))
+            blockModel.append({
+                name: String(b.name ?? ""),
+                rounds: Math.max(0, Math.min(99, Number(b.rounds) || 0)),
+                steps: steps
             })
-        saveSteps()
-    }
-
-    function saveSteps() {
-        const list = []
-        for (let i = 0; i < stepModel.count; i++) {
-            const s = stepModel.get(i)
-            list.push({ label: s.label, type: s.type, seconds: s.seconds })
         }
-        settings.steps = JSON.stringify(list)
+        saveBlocks()
     }
 
-    // À appeler après chaque modification des étapes ou des répétitions.
-    function stepsEdited() {
-        saveSteps()
+    function saveBlocks() {
+        const list = []
+        for (let b = 0; b < blockModel.count; b++) {
+            const blk = blockModel.get(b)
+            const steps = []
+            for (let i = 0; i < blk.steps.count; i++) {
+                const s = blk.steps.get(i)
+                steps.push({ label: s.label, type: s.type, seconds: s.seconds })
+            }
+            list.push({ name: blk.name, rounds: blk.rounds, steps: steps })
+        }
+        settings.blocks = JSON.stringify(list)
+    }
+
+    // À appeler après chaque modification des blocs ou des étapes.
+    property int editsVersion: 0    // fait recalculer le temps total
+    function edited() {
+        saveBlocks()
+        editsVersion++
         if (phase === "idle")
             preview()
         voicePrepare.restart()
     }
 
-    Component.onCompleted: { loadSteps(); reset(); voicePrepare.restart() }
+    Component.onCompleted: { loadBlocks(); editsVersion++; reset(); voicePrepare.restart() }
 
     // ---- Déroulement -------------------------------------------------------
     // phase : "idle" (prêt), "run" (séance en cours, en marche ou en pause)
-    // ou "done" (toutes les répétitions faites).
+    // ou "done" (séance finie).
     property string phase: "idle"
     property bool running: false
-    property int round: 0
+    property int block: 0           // bloc en cours
+    property int round: 0           // répétition en cours dans ce bloc
     property var seq: []            // indices des étapes jouées dans cette répétition
     property int seqPos: 0          // position dans seq
     property string curType: "work"
@@ -142,47 +171,89 @@ ApplicationWindow {
     property real phaseMs: 0        // durée de l'étape en cours
     property real remainingMs: 0    // temps restant
     property real endTime: 0        // horodatage de fin (si running)
+    property real elapsedBaseMs: 0  // durée des étapes déjà terminées
 
     readonly property bool sessionActive: phase === "run"
     readonly property color phaseColor: colorOf(curType)
     readonly property real fraction: phase === "done" ? 1
         : phaseMs > 0 ? Math.max(0, Math.min(1, remainingMs / phaseMs)) : 0
-    // Répétitions terminées : celles d'avant la répétition en cours, ou
-    // toutes une fois la séance finie.
+    // Répétitions terminées du bloc en cours.
     readonly property int roundsDone: phase === "done" ? round : Math.max(0, round - 1)
+    readonly property real elapsedMs: phase === "idle" ? 0
+        : elapsedBaseMs + (phase === "run" ? Math.max(0, phaseMs - remainingMs) : 0)
+    // Temps total de la séance (-1 : sans fin).
+    readonly property real totalMs: { editsVersion; return computeTotal() }
 
-    function isLastRound(r) { return settings.rounds > 0 && r >= settings.rounds }
+    function blockRounds(b) { return blockModel.get(b).rounds }
+    function isLastRoundOf(b, r) { const n = blockRounds(b); return n > 0 && r >= n }
+    function blockPlayable(b) {
+        const steps = stepsOf(b)
+        for (let i = 0; i < steps.count; i++)
+            if (steps.get(i).seconds > 0)
+                return true
+        return false
+    }
+    function isFinalBlock(b) {
+        for (let k = b + 1; k < blockModel.count; k++)
+            if (blockPlayable(k))
+                return false
+        return true
+    }
 
-    // Étapes jouées à la répétition r : les étapes à 0 sont sautées, la
-    // préparation n'est jouée qu'à la première, et la dernière répétition
-    // s'arrête sur son dernier temps de travail (ni transition ni
-    // récupération avant la fin de séance).
-    function sequenceFor(r) {
+    // Étapes jouées à la répétition r du bloc b : les étapes à 0 sont
+    // sautées, la préparation n'est jouée qu'à la première répétition du
+    // bloc, et la séance s'arrête sur le dernier temps de travail (ni
+    // transition ni récupération avant la fin).
+    function sequenceFor(b, r) {
+        const steps = stepsOf(b)
         const idx = []
-        for (let i = 0; i < stepModel.count; i++) {
-            const s = stepModel.get(i)
+        for (let i = 0; i < steps.count; i++) {
+            const s = steps.get(i)
             if (s.seconds <= 0 || (s.type === "prep" && r > 1))
                 continue
             idx.push(i)
         }
-        if (isLastRound(r))
-            while (idx.length && ["trans", "rest"].includes(stepModel.get(idx[idx.length - 1]).type))
+        if (isLastRoundOf(b, r) && isFinalBlock(b))
+            while (idx.length && ["trans", "rest"].includes(steps.get(idx[idx.length - 1]).type))
                 idx.pop()
         return idx
     }
 
-    function showStep(i) {
-        const s = stepModel.get(i)
+    function computeTotal() {
+        let ms = 0
+        for (let b = 0; b < blockModel.count; b++) {
+            if (!blockPlayable(b))
+                continue
+            const n = blockRounds(b)
+            if (n === 0)
+                return -1
+            for (let r = 1; r <= n; r++)
+                for (const i of sequenceFor(b, r))
+                    ms += stepsOf(b).get(i).seconds * 1000
+        }
+        return ms
+    }
+
+    function showStep(b, i) {
+        const s = stepsOf(b).get(i)
         curType = s.type
         curLabel = labelOf(s)
         phaseMs = s.seconds * 1000
     }
 
+    // Premier bloc jouable à partir de b (ou -1).
+    function nextPlayable(b) {
+        for (let k = b; k < blockModel.count; k++)
+            if (sequenceFor(k, 1).length)
+                return k
+        return -1
+    }
+
     // État affiché avant le départ : la première étape jouée.
     function preview() {
-        const first = sequenceFor(1)
-        if (first.length) {
-            showStep(first[0])
+        const b = nextPlayable(0)
+        if (b >= 0) {
+            showStep(b, sequenceFor(b, 1)[0])
         } else {
             curType = "work"
             curLabel = ""
@@ -193,25 +264,29 @@ ApplicationWindow {
 
     function enterStep(pos, startAt) {
         seqPos = pos
-        const s = stepModel.get(seq[pos])
-        showStep(seq[pos])
+        const s = stepsOf(block).get(seq[pos])
+        showStep(block, seq[pos])
         endTime = startAt + phaseMs
         remainingMs = phaseMs
         if (curType === "work") workSound.play()
         else if (curType === "trans") transSound.play()
         else if (curType === "rest") restSound.play()
 
-        // Annonce : la répétition au début de sa première étape hors
-        // préparation, puis l'étape elle-même.
+        // Annonce : le nom du bloc à son début (s'il y en a plusieurs), la
+        // répétition au début de sa première étape hors préparation, puis
+        // l'étape elle-même.
         const texts = []
-        const firstMain = seq.findIndex(i => stepModel.get(i).type !== "prep")
-        if (pos === firstMain && settings.rounds !== 1)
-            texts.push(roundText(round))
+        if (multiBlock && round === 1 && pos === 0 && blockModel.get(block).name !== "")
+            texts.push(blockModel.get(block).name + ".")
+        const firstMain = seq.findIndex(i => stepsOf(block).get(i).type !== "prep")
+        if (pos === firstMain && blockRounds(block) !== 1)
+            texts.push(roundText(block, round))
         texts.push(stepText(s))
         announce(texts)
     }
 
     function finish() {
+        elapsedBaseMs += phaseMs
         phase = "done"
         running = false
         remainingMs = 0
@@ -221,19 +296,31 @@ ApplicationWindow {
 
     function advance(startAt) {
         if (seqPos + 1 < seq.length) {
+            elapsedBaseMs += phaseMs
             enterStep(seqPos + 1, startAt)
             return
         }
-        if (isLastRound(round)) {
+        // Répétition suivante du bloc, sinon bloc suivant.
+        if (!isLastRoundOf(block, round)) {
+            const next = sequenceFor(block, round + 1)
+            if (next.length) {
+                elapsedBaseMs += phaseMs
+                round += 1
+                seq = next
+                enterStep(0, startAt)
+                return
+            }
+        }
+        const b = nextPlayable(block + 1)
+        if (b < 0) {
             finish()
             return
         }
-        round += 1
-        seq = sequenceFor(round)
-        if (seq.length === 0)
-            finish()
-        else
-            enterStep(0, startAt)
+        elapsedBaseMs += phaseMs
+        block = b
+        round = 1
+        seq = sequenceFor(b, 1)
+        enterStep(0, startAt)
     }
 
     function toggle() {
@@ -245,10 +332,13 @@ ApplicationWindow {
         if (phase === "done")
             reset()
         if (phase === "idle") {
-            round = 1
-            seq = sequenceFor(1)
-            if (seq.length === 0)
+            const b = nextPlayable(0)
+            if (b < 0)
                 return              // rien à jouer
+            block = b
+            round = 1
+            seq = sequenceFor(b, 1)
+            elapsedBaseMs = 0
             phase = "run"
             enterStep(0, Date.now())
         } else {
@@ -260,9 +350,11 @@ ApplicationWindow {
     function reset() {
         running = false
         phase = "idle"
+        block = 0
         round = 0
         seq = []
         seqPos = 0
+        elapsedBaseMs = 0
         stopVoice()
         preview()
     }
@@ -297,9 +389,10 @@ ApplicationWindow {
         return m + (m > 1 ? " minutes" : " minute") + (s ? " " + s : "")
     }
     function stepText(s) { return labelOf(s) + ", " + durationWords(s.seconds) + "." }
-    function roundText(r) {
-        if (isLastRound(r)) return "Dernière répétition."
-        return settings.rounds > 0 ? "Répétition " + r + " sur " + settings.rounds + "." : "Répétition " + r + "."
+    function roundText(b, r) {
+        const n = blockRounds(b)
+        if (n > 1 && r >= n) return "Dernière répétition."
+        return n > 0 ? "Répétition " + r + " sur " + n + "." : "Répétition " + r + "."
     }
 
     // Toutes les phrases d'une séance, synthétisées à l'avance pour que
@@ -311,13 +404,19 @@ ApplicationWindow {
             if (!win.voiceAvailable || !settings.voice)
                 return
             const texts = []
-            for (let i = 0; i < stepModel.count; i++)
-                if (stepModel.get(i).seconds > 0)
-                    texts.push(win.stepText(stepModel.get(i)))
-            const n = settings.rounds > 0 ? settings.rounds : 20
-            if (settings.rounds !== 1)
-                for (let r = 1; r <= Math.min(n, 30); r++)
-                    texts.push(win.roundText(r))
+            for (let b = 0; b < blockModel.count; b++) {
+                const blk = blockModel.get(b)
+                if (win.multiBlock && blk.name !== "")
+                    texts.push(blk.name + ".")
+                for (let i = 0; i < blk.steps.count; i++)
+                    if (blk.steps.get(i).seconds > 0)
+                        texts.push(win.stepText(blk.steps.get(i)))
+                if (blk.rounds !== 1) {
+                    const n = blk.rounds > 0 ? blk.rounds : 20
+                    for (let r = 1; r <= Math.min(n, 30); r++)
+                        texts.push(win.roundText(b, r))
+                }
+            }
             texts.push("Séance terminée.")
             voice.prepare(texts)
         }
@@ -376,10 +475,13 @@ ApplicationWindow {
     // ---- Textes ------------------------------------------------------------
     function fmt(ms) {
         const s = Math.ceil(ms / 1000)
-        const m = Math.floor(s / 60)
+        const h = Math.floor(s / 3600)
+        const m = Math.floor((s % 3600) / 60)
         const r = s % 60
-        return m + ":" + (r < 10 ? "0" : "") + r
+        const ss = (r < 10 ? "0" : "") + r
+        return h > 0 ? h + ":" + (m < 10 ? "0" : "") + m + ":" + ss : m + ":" + ss
     }
+    function roundsLabel(n) { return n === 0 ? "∞" : String(n) }
 
     function centerLabel() {
         if (phase === "idle") return phaseMs > 0 ? "Prêt" : "Aucune étape"
@@ -388,18 +490,21 @@ ApplicationWindow {
     }
 
     function cycleText() {
-        if (phase === "idle")
-            return settings.rounds > 0 ? settings.rounds + " répétitions" : "Répétitions sans fin"
-        const n = roundsDone
-        if (settings.rounds > 0)
-            return n + " / " + settings.rounds + (settings.rounds > 1 ? " faites" : " faite")
-        return n + (n > 1 ? " faites" : " faite")
+        if (phase === "idle") {
+            if (multiBlock) return blockModel.count + " blocs"
+            const n = blockModel.count ? blockRounds(0) : 0
+            return n > 0 ? n + (n > 1 ? " répétitions" : " répétition") : "Répétitions sans fin"
+        }
+        const n = blockRounds(block), d = roundsDone
+        const done = n > 0 ? d + " / " + n + (n > 1 ? " faites" : " faite") : d + (d > 1 ? " faites" : " faite")
+        const name = blockModel.get(block).name
+        return multiBlock && name !== "" ? name + " · " + done : done
     }
 
     // Raccourcis : Espace = lecture / pause, R = remise à zéro (sans effet
-    // pendant la saisie dans un champ, qui garde ces touches).
-    Shortcut { sequence: "Space"; enabled: !editor.opened; onActivated: win.toggle() }
-    Shortcut { sequence: "R"; enabled: !editor.opened; onActivated: win.reset() }
+    // pendant la saisie dans un champ ou une fenêtre d'édition).
+    Shortcut { sequence: "Space"; enabled: !editor.opened && !blockEditor.opened; onActivated: win.toggle() }
+    Shortcut { sequence: "R"; enabled: !editor.opened && !blockEditor.opened; onActivated: win.reset() }
     Shortcut { sequence: StandardKey.Quit; onActivated: Qt.quit() }
 
     // Un clic hors des champs leur retire le focus (Espace redevient Lecture).
@@ -571,129 +676,205 @@ ApplicationWindow {
             Item { implicitWidth: 56; implicitHeight: 56 }
         }
 
-        // ---- Étapes : lignes simples, un clic ouvre l'édition -------------
+        // ---- Temps écoulé et temps total de la séance --------------------
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 0
+            spacing: 6
 
-            SectionTitle { text: "Étapes d'une répétition" }
-
-            ListView {
-                id: stepList
+            Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: contentHeight
-                Layout.maximumHeight: 6 * 44        // au-delà, la liste défile
-                clip: true
-                model: stepModel
-                interactive: contentHeight > height
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { policy: stepList.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-
-                moveDisplaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
-                displaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
-
-                delegate: StepRow { }
+                implicitHeight: 4
+                radius: 2
+                color: theme.track
+                Rectangle {
+                    height: parent.height
+                    radius: 2
+                    color: win.phase === "idle" ? theme.track : win.phaseColor
+                    width: win.totalMs > 0 ? parent.width * Math.min(1, win.elapsedMs / win.totalMs) : 0
+                }
             }
-
-            FlatButton {
-                Layout.topMargin: 4
-                text: "+  Ajouter une étape"
-                enabled: !win.sessionActive
-                onClicked: editor.openNew()
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    text: "Écoulé " + win.fmt(win.elapsedMs)
+                    color: theme.muted
+                    font.pixelSize: 13
+                    font.features: { "tnum": 1 }
+                }
+                Item { Layout.fillWidth: true }
+                Label {
+                    text: "Total " + (win.totalMs < 0 ? "sans fin" : win.fmt(win.totalMs))
+                    color: theme.muted
+                    font.pixelSize: 13
+                    font.features: { "tnum": 1 }
+                }
             }
         }
 
-        // ---- Séance ------------------------------------------------------
-        ColumnLayout {
+        // ---- Blocs et étapes : lignes simples, un clic ouvre l'édition ----
+        Flickable {
+            id: blocksView
             Layout.fillWidth: true
-            spacing: 0
+            Layout.preferredHeight: Math.min(contentHeight, win.height * 0.42)
+            contentHeight: blocksCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            ScrollBar.vertical: ScrollBar { policy: blocksView.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
-            SectionTitle { text: "Séance" }
+            ColumnLayout {
+                id: blocksCol
+                width: blocksView.width
+                spacing: 14
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 44
-                spacing: 10
-                Label {
-                    text: "Répétitions"
-                    color: theme.text
-                    font.pixelSize: 15
-                    Layout.fillWidth: true
-                }
-                SpinBox {
-                    from: 0
-                    to: 99
-                    editable: true
-                    value: settings.rounds
-                    implicitWidth: 130
-                    font.pixelSize: 15
-                    onValueModified: { settings.rounds = value; win.stepsEdited() }
-                    textFromValue: (v) => v === 0 ? "∞" : String(v)
-                    valueFromText: (t) => t === "∞" ? 0 : (parseInt(t, 10) || 0)
-                    validator: RegularExpressionValidator { regularExpression: /^(\d{1,2}|∞)$/ }
-                    ToolTip.visible: hovered
-                    ToolTip.text: "0 = sans fin"
-                    ToolTip.delay: 600
-                }
-            }
+                Repeater {
+                    model: blockModel
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 44
-                visible: win.voiceAvailable
-                spacing: 10
-                Label {
-                    text: "Annonce vocale"
-                    color: theme.text
-                    font.pixelSize: 15
-                    Layout.fillWidth: true
-                }
-                Switch {
-                    id: voiceSwitch
-                    checked: settings.voice
-                    focusPolicy: Qt.NoFocus
-                    indicator: Rectangle {
-                        implicitWidth: 44; implicitHeight: 24
-                        x: voiceSwitch.width - width - voiceSwitch.rightPadding
-                        y: (voiceSwitch.height - height) / 2
-                        radius: height / 2
-                        color: voiceSwitch.checked ? theme.work : theme.track
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                    delegate: ColumnLayout {
+                        id: blockItem
+                        required property int index
+                        required property string name
+                        required property int rounds
+                        required property var steps
+                        Layout.fillWidth: true
+                        spacing: 0
+
+                        // En-tête du bloc : nom et nombre de répétitions.
+                        // Clic : édition du bloc.
                         Rectangle {
-                            width: 18; height: 18; radius: 9
-                            y: 3
-                            x: voiceSwitch.checked ? parent.width - width - 3 : 3
-                            color: voiceSwitch.checked ? theme.bg : theme.text
-                            Behavior on x { NumberAnimation { duration: 120 } }
+                            Layout.fillWidth: true
+                            implicitHeight: 36
+                            radius: 6
+                            color: headMouse.containsMouse ? theme.hover : "transparent"
+                            MouseArea {
+                                id: headMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: blockEditor.openEdit(blockItem.index)
+                            }
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                Label {
+                                    text: blockItem.name !== "" ? blockItem.name : "Bloc " + (blockItem.index + 1)
+                                    color: win.phase === "run" && win.block === blockItem.index ? theme.text : theme.muted
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                    font.capitalization: Font.AllUppercase
+                                    font.letterSpacing: 1
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                                Label {
+                                    text: "× " + win.roundsLabel(blockItem.rounds)
+                                    color: theme.text
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold
+                                    font.features: { "tnum": 1 }
+                                }
+                            }
+                        }
+
+                        ListView {
+                            id: stepList
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: contentHeight
+                            interactive: false
+                            model: blockItem.steps
+                            moveDisplaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
+                            displaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
+                            delegate: StepRow {
+                                blockIndex: blockItem.index
+                                stepModel: blockItem.steps
+                                list: stepList
+                            }
+                        }
+
+                        FlatButton {
+                            Layout.topMargin: 2
+                            text: "+  Ajouter une étape"
+                            tint: theme.muted
+                            enabled: !win.sessionActive
+                            onClicked: editor.openNew(blockItem.index)
                         }
                     }
-                    onToggled: {
-                        settings.voice = checked
-                        if (!checked) win.stopVoice()
-                        voicePrepare.restart()
+                }
+
+                FlatButton {
+                    text: "+  Ajouter un bloc"
+                    enabled: !win.sessionActive
+                    onClicked: blockEditor.openNew()
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 40
+            visible: win.voiceAvailable
+            spacing: 10
+            Label {
+                text: "Annonce vocale"
+                color: theme.text
+                font.pixelSize: 15
+                Layout.fillWidth: true
+            }
+            Switch {
+                id: voiceSwitch
+                checked: settings.voice
+                focusPolicy: Qt.NoFocus
+                indicator: Rectangle {
+                    implicitWidth: 44; implicitHeight: 24
+                    x: voiceSwitch.width - width - voiceSwitch.rightPadding
+                    y: (voiceSwitch.height - height) / 2
+                    radius: height / 2
+                    color: voiceSwitch.checked ? theme.work : theme.track
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Rectangle {
+                        width: 18; height: 18; radius: 9
+                        y: 3
+                        x: voiceSwitch.checked ? parent.width - width - 3 : 3
+                        color: voiceSwitch.checked ? theme.bg : theme.text
+                        Behavior on x { NumberAnimation { duration: 120 } }
                     }
+                }
+                onToggled: {
+                    settings.voice = checked
+                    if (!checked) win.stopVoice()
+                    voicePrepare.restart()
                 }
             }
         }
     }
 
     // ---- Ligne d'étape : ⋮⋮ ●  Libellé  type ……… 0:50 -----------------------
-    // Clic : édition. Poignée : glisser pour déplacer.
+    // Clic : édition. Poignée : glisser pour déplacer (dans son bloc).
     component StepRow: Item {
         id: wrapper
         required property int index
         required property string label
         required property string type
         required property int seconds
+        property int blockIndex
+        property var stepModel
+        property ListView list
 
-        width: ListView.view.width
+        width: list ? list.width : 0
         height: 44
+
+        // Étape en cours de lecture
+        readonly property bool current: win.phase === "run" && win.block === blockIndex
+                                        && win.seq[win.seqPos] === index
 
         Rectangle {
             id: row
             anchors.fill: parent
             radius: 6
-            color: handle.pressed ? theme.surface : rowMouse.containsMouse ? theme.hover : "transparent"
+            color: handle.pressed ? theme.surface
+                 : wrapper.current ? Qt.alpha(win.colorOf(wrapper.type), 0.12)
+                 : rowMouse.containsMouse ? theme.hover : "transparent"
 
             // Séparateur sous la ligne
             Rectangle {
@@ -702,7 +883,7 @@ ApplicationWindow {
                 anchors.right: parent.right
                 height: 1
                 color: theme.line
-                visible: !handle.pressed && wrapper.index < stepModel.count - 1
+                visible: !handle.pressed && wrapper.stepModel && wrapper.index < wrapper.stepModel.count - 1
             }
 
             MouseArea {
@@ -710,7 +891,7 @@ ApplicationWindow {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: editor.openEdit(wrapper.index)
+                onClicked: editor.openEdit(wrapper.blockIndex, wrapper.index)
             }
 
             RowLayout {
@@ -746,12 +927,12 @@ ApplicationWindow {
                         onPositionChanged: (mouse) => {
                             if (!pressed)
                                 return
-                            const p = mapToItem(stepList.contentItem, mouse.x, mouse.y)
-                            const to = Math.max(0, Math.min(stepModel.count - 1, Math.floor(p.y / wrapper.height)))
+                            const p = mapToItem(wrapper.list.contentItem, mouse.x, mouse.y)
+                            const to = Math.max(0, Math.min(wrapper.stepModel.count - 1, Math.floor(p.y / wrapper.height)))
                             if (to !== wrapper.index)
-                                stepModel.move(wrapper.index, to, 1)
+                                wrapper.stepModel.move(wrapper.index, to, 1)
                         }
-                        onReleased: win.stepsEdited()
+                        onReleased: win.edited()
                     }
                 }
 
@@ -824,28 +1005,66 @@ ApplicationWindow {
         }
     }
 
-    // ---- Édition d'une étape (fenêtre modale) ----------------------------
-    Popup {
-        id: editor
+    // Fenêtre modale commune (fond, voile, position).
+    component ModalPopup: Popup {
         modal: true
         focus: true
         anchors.centerIn: Overlay.overlay
         width: Math.min(win.width - 40, 400)
         padding: 20
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Overlay.modal: Rectangle { color: "#99000000" }
+        background: Rectangle { radius: 12; color: theme.surface }
+    }
 
+    component FieldLabel: Label {
+        color: theme.muted
+        font.pixelSize: 13
+        Layout.bottomMargin: -8
+    }
+
+    // Boutons d'une fenêtre : Supprimer à gauche ; Annuler puis l'action
+    // principale tout à droite.
+    component DialogButtons: RowLayout {
+        id: db
+        property string primaryText: "Enregistrer"
+        property bool canDelete: false
+        signal deleteClicked()
+        signal cancelClicked()
+        signal primaryClicked()
+        Layout.fillWidth: true
+        Layout.topMargin: 6
+        spacing: 8
+        FlatButton {
+            text: "Supprimer"
+            tint: theme.danger
+            visible: db.canDelete
+            onClicked: db.deleteClicked()
+        }
+        Item { Layout.fillWidth: true }
+        FlatButton { text: "Annuler"; onClicked: db.cancelClicked() }
+        FlatButton { text: db.primaryText; primary: true; onClicked: db.primaryClicked() }
+    }
+
+    // ---- Édition d'une étape ---------------------------------------------
+    ModalPopup {
+        id: editor
+
+        property int blockIndex: 0
         property int editIndex: -1      // -1 : nouvelle étape
         property string draftType: "work"
 
-        function openEdit(i) {
-            const s = stepModel.get(i)
+        function openEdit(b, i) {
+            const s = win.stepsOf(b).get(i)
+            blockIndex = b
             editIndex = i
             labelField.text = s.label
             draftType = s.type
             durationSpin.value = s.seconds
             open()
         }
-        function openNew() {
+        function openNew(b) {
+            blockIndex = b
             editIndex = -1
             labelField.text = ""
             draftType = "work"
@@ -855,25 +1074,21 @@ ApplicationWindow {
         function save() {
             durationSpin.commit()
             const step = { label: labelField.text.trim(), type: draftType, seconds: durationSpin.value }
-            if (editIndex < 0) {
-                stepModel.append(step)
-                stepList.positionViewAtEnd()
-            } else {
-                stepModel.set(editIndex, step)
-            }
-            win.stepsEdited()
+            const steps = win.stepsOf(blockIndex)
+            if (editIndex < 0)
+                steps.append(step)
+            else
+                steps.set(editIndex, step)
+            win.edited()
             close()
         }
         function remove() {
-            stepModel.remove(editIndex)
-            win.stepsEdited()
+            win.stepsOf(blockIndex).remove(editIndex)
+            win.edited()
             close()
         }
 
         onOpened: labelField.forceActiveFocus()
-
-        Overlay.modal: Rectangle { color: "#99000000" }
-        background: Rectangle { radius: 12; color: theme.surface }
 
         contentItem: ColumnLayout {
             spacing: 14
@@ -885,21 +1100,19 @@ ApplicationWindow {
                 font.weight: Font.DemiBold
             }
 
-            Label { text: "Libellé"; color: theme.muted; font.pixelSize: 13 }
+            FieldLabel { text: "Libellé" }
             TextField {
                 id: labelField
                 Layout.fillWidth: true
-                Layout.topMargin: -8
                 placeholderText: win.typeName(editor.draftType)
                 font.pixelSize: 15
                 selectByMouse: true
                 onAccepted: editor.save()
             }
 
-            Label { text: "Type"; color: theme.muted; font.pixelSize: 13 }
+            FieldLabel { text: "Type" }
             GridLayout {
                 Layout.fillWidth: true
-                Layout.topMargin: -8
                 columns: 2
                 rowSpacing: 6
                 columnSpacing: 6
@@ -935,9 +1148,8 @@ ApplicationWindow {
                 }
             }
 
-            Label { text: "Durée"; color: theme.muted; font.pixelSize: 13 }
+            FieldLabel { text: "Durée" }
             RowLayout {
-                Layout.topMargin: -8
                 spacing: 10
                 SpinBox {
                     id: durationSpin
@@ -969,26 +1181,112 @@ ApplicationWindow {
                 }
             }
 
-            // Boutons : Supprimer à gauche ; Annuler puis l'action principale
-            // tout à droite.
-            RowLayout {
+            DialogButtons {
+                primaryText: editor.editIndex < 0 ? "Ajouter" : "Enregistrer"
+                canDelete: editor.editIndex >= 0 && !win.sessionActive
+                           && editor.opened && win.stepsOf(editor.blockIndex).count > 1
+                onDeleteClicked: editor.remove()
+                onCancelClicked: editor.close()
+                onPrimaryClicked: editor.save()
+            }
+        }
+    }
+
+    // ---- Édition d'un bloc -----------------------------------------------
+    ModalPopup {
+        id: blockEditor
+
+        property int editIndex: -1      // -1 : nouveau bloc
+
+        function openEdit(b) {
+            const blk = blockModel.get(b)
+            editIndex = b
+            nameField.text = blk.name
+            roundsSpin.value = blk.rounds
+            open()
+        }
+        function openNew() {
+            editIndex = -1
+            nameField.text = ""
+            roundsSpin.value = 1
+            open()
+        }
+        function save() {
+            roundsSpin.commit()
+            const name = nameField.text.trim()
+            if (editIndex < 0) {
+                blockModel.append({
+                    name: name, rounds: roundsSpin.value,
+                    steps: [{ label: "", type: "work", seconds: 30 }]
+                })
+            } else {
+                blockModel.setProperty(editIndex, "name", name)
+                blockModel.setProperty(editIndex, "rounds", roundsSpin.value)
+            }
+            win.edited()
+            close()
+        }
+        function remove() {
+            blockModel.remove(editIndex)
+            win.edited()
+            close()
+        }
+
+        onOpened: nameField.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            spacing: 14
+
+            Label {
+                text: blockEditor.editIndex < 0 ? "Nouveau bloc" : "Modifier le bloc"
+                color: theme.text
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+            }
+
+            FieldLabel { text: "Nom" }
+            TextField {
+                id: nameField
                 Layout.fillWidth: true
-                Layout.topMargin: 6
-                spacing: 8
-                FlatButton {
-                    text: "Supprimer"
-                    tint: theme.danger
-                    visible: editor.editIndex >= 0
-                    enabled: !win.sessionActive && stepModel.count > 1
-                    onClicked: editor.remove()
+                placeholderText: "Bloc " + (blockEditor.editIndex < 0 ? blockModel.count + 1 : blockEditor.editIndex + 1)
+                font.pixelSize: 15
+                selectByMouse: true
+                onAccepted: blockEditor.save()
+            }
+
+            FieldLabel { text: "Répétitions" }
+            RowLayout {
+                spacing: 10
+                SpinBox {
+                    id: roundsSpin
+                    from: 0
+                    to: 99
+                    editable: true
+                    implicitWidth: 150
+                    font.pixelSize: 15
+                    textFromValue: (v) => win.roundsLabel(v)
+                    valueFromText: (t) => t === "∞" ? 0 : (parseInt(t, 10) || 0)
+                    validator: RegularExpressionValidator { regularExpression: /^(\d{1,2}|∞)$/ }
+                    function commit() {
+                        if (contentItem && contentItem.text !== undefined)
+                            value = valueFromText(contentItem.text, locale)
+                    }
+                    Keys.onReturnPressed: blockEditor.save()
+                    Keys.onEnterPressed: blockEditor.save()
                 }
-                Item { Layout.fillWidth: true }
-                FlatButton { text: "Annuler"; onClicked: editor.close() }
-                FlatButton {
-                    text: editor.editIndex < 0 ? "Ajouter" : "Enregistrer"
-                    primary: true
-                    onClicked: editor.save()
+                Label {
+                    text: roundsSpin.value === 0 ? "sans fin" : ""
+                    color: theme.muted
+                    font.pixelSize: 13
                 }
+            }
+
+            DialogButtons {
+                primaryText: blockEditor.editIndex < 0 ? "Ajouter" : "Enregistrer"
+                canDelete: blockEditor.editIndex >= 0 && !win.sessionActive && blockModel.count > 1
+                onDeleteClicked: blockEditor.remove()
+                onCancelClicked: blockEditor.close()
+                onPrimaryClicked: blockEditor.save()
             }
         }
     }
