@@ -71,6 +71,7 @@ ApplicationWindow {
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/interval-timer.ini"
         property string blocks: ""     // blocs de la séance, en JSON
         property bool voice: true      // annonces vocales
+        property bool sounds: true     // bips de début d'étape et de fin
     }
 
     // Séance = suite de blocs { name, rounds (0 = sans fin), steps }, chaque
@@ -266,9 +267,11 @@ ApplicationWindow {
         showStep(block, seq[pos])
         endTime = startAt + phaseMs
         remainingMs = phaseMs
-        if (curType === "work") workSound.play()
-        else if (curType === "trans") transSound.play()
-        else if (curType === "rest") restSound.play()
+        if (settings.sounds) {
+            if (curType === "work") workSound.play()
+            else if (curType === "trans") transSound.play()
+            else if (curType === "rest") restSound.play()
+        }
 
         // Annonce : le nom du bloc à son début (s'il y en a plusieurs), la
         // répétition au début de sa première étape hors préparation, puis
@@ -288,7 +291,7 @@ ApplicationWindow {
         phase = "done"
         running = false
         remainingMs = 0
-        doneSound.play()
+        if (settings.sounds) doneSound.play()
         announce(["Séance terminée."])
     }
 
@@ -626,6 +629,102 @@ ApplicationWindow {
                     }
                 }
 
+                // Bips et voix : deux pictos en haut à droite du minuteur
+                Row {
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    spacing: 6
+                    z: 2
+
+                    IconToggle {
+                        on: settings.sounds
+                        tip: on ? "Couper les bips" : "Activer les bips"
+                        onFlipped: settings.sounds = !settings.sounds
+                        // Haut-parleur, avec ondes (activé) ou croix (coupé)
+                        Shape {
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath {
+                                strokeColor: "transparent"
+                                fillColor: settings.sounds ? theme.text : theme.muted
+                                startX: 9; startY: 15
+                                PathLine { x: 13; y: 15 }
+                                PathLine { x: 18; y: 10.5 }
+                                PathLine { x: 18; y: 25.5 }
+                                PathLine { x: 13; y: 21 }
+                                PathLine { x: 9; y: 21 }
+                                PathLine { x: 9; y: 15 }
+                            }
+                            ShapePath {
+                                strokeColor: settings.sounds ? theme.text : "transparent"
+                                strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                PathAngleArc { centerX: 18; centerY: 18; radiusX: 4.5; radiusY: 4.5; startAngle: -45; sweepAngle: 90 }
+                            }
+                            ShapePath {
+                                strokeColor: settings.sounds ? theme.text : "transparent"
+                                strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                PathAngleArc { centerX: 18; centerY: 18; radiusX: 8.5; radiusY: 8.5; startAngle: -45; sweepAngle: 90 }
+                            }
+                            ShapePath {
+                                strokeColor: settings.sounds ? "transparent" : theme.muted
+                                strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                startX: 22; startY: 14.5
+                                PathLine { x: 28; y: 21.5 }
+                                PathMove { x: 28; y: 14.5 }
+                                PathLine { x: 22; y: 21.5 }
+                            }
+                        }
+                    }
+
+                    IconToggle {
+                        visible: win.voiceAvailable
+                        on: settings.voice
+                        tip: on ? "Couper l'annonce vocale" : "Activer l'annonce vocale"
+                        onFlipped: {
+                            settings.voice = !settings.voice
+                            if (!settings.voice) win.stopVoice()
+                            voicePrepare.restart()
+                        }
+                        // Bulle de parole, barrée quand la voix est coupée
+                        Shape {
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+                            id: bubble
+                            readonly property color c: settings.voice ? theme.text : theme.muted
+                            ShapePath {
+                                strokeColor: bubble.c
+                                strokeWidth: 1.8; fillColor: "transparent"
+                                joinStyle: ShapePath.RoundJoin
+                                startX: 12; startY: 10
+                                PathLine { x: 24; y: 10 }
+                                PathArc { x: 27; y: 13; radiusX: 3; radiusY: 3 }
+                                PathLine { x: 27; y: 20 }
+                                PathArc { x: 24; y: 23; radiusX: 3; radiusY: 3 }
+                                PathLine { x: 16; y: 23 }
+                                PathLine { x: 11; y: 27 }
+                                PathLine { x: 12; y: 23 }
+                                PathArc { x: 9; y: 20; radiusX: 3; radiusY: 3 }
+                                PathLine { x: 9; y: 13 }
+                                PathArc { x: 12; y: 10; radiusX: 3; radiusY: 3 }
+                            }
+                            ShapePath {
+                                strokeColor: settings.voice ? bubble.c : "transparent"
+                                strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                startX: 13; startY: 14.5
+                                PathLine { x: 23; y: 14.5 }
+                                PathMove { x: 13; y: 18.5 }
+                                PathLine { x: 20; y: 18.5 }
+                            }
+                            ShapePath {
+                                strokeColor: settings.voice ? "transparent" : theme.muted
+                                strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                startX: 8; startY: 8
+                                PathLine { x: 28; y: 28 }
+                            }
+                        }
+                    }
+                }
+
                 // Séance : temps écoulé sur temps total
                 Item {
                     id: totalRing
@@ -913,44 +1012,6 @@ ApplicationWindow {
                     }
                 }
             }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                visible: win.voiceAvailable
-                spacing: 10
-                Label {
-                    text: "Annonce vocale"
-                    color: theme.text
-                    font.pixelSize: 15
-                    Layout.fillWidth: true
-                }
-                Switch {
-                    id: voiceSwitch
-                    checked: settings.voice
-                    focusPolicy: Qt.NoFocus
-                    indicator: Rectangle {
-                        implicitWidth: 44; implicitHeight: 24
-                        x: voiceSwitch.width - width - voiceSwitch.rightPadding
-                        y: (voiceSwitch.height - height) / 2
-                        radius: height / 2
-                        color: voiceSwitch.checked ? theme.work : theme.track
-                        Behavior on color { ColorAnimation { duration: 120 } }
-                        Rectangle {
-                            width: 18; height: 18; radius: 9
-                            y: 3
-                            x: voiceSwitch.checked ? parent.width - width - 3 : 3
-                            color: voiceSwitch.checked ? theme.bg : theme.text
-                            Behavior on x { NumberAnimation { duration: 120 } }
-                        }
-                    }
-                    onToggled: {
-                        settings.voice = checked
-                        if (!checked) win.stopVoice()
-                        voicePrepare.restart()
-                    }
-                }
-            }
         }
     }
 
@@ -1083,6 +1144,27 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    // Petit bouton rond à picto (activé / coupé), sans texte.
+    component IconToggle: RoundButton {
+        id: it
+        property bool on: true
+        property string tip
+        signal flipped()
+        default property alias glyph: iconBox.data
+        implicitWidth: 36; implicitHeight: 36
+        padding: 0
+        focusPolicy: Qt.NoFocus
+        onClicked: flipped()
+        ToolTip.visible: hovered
+        ToolTip.text: tip
+        ToolTip.delay: 400
+        background: Rectangle {
+            radius: width / 2
+            color: it.down ? theme.track : it.hovered ? theme.hover : "transparent"
+        }
+        contentItem: Item { id: iconBox }
     }
 
     component SectionTitle: Label {

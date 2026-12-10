@@ -17,6 +17,8 @@ début de chaque phase.
   étroite : l'un au-dessus de l'autre.
 - Petit anneau à côté du grand : temps écoulé sur temps total de la séance ;
   répétition en cours du bloc (« Répétition 2 sur 4 ») ; signal de fin.
+- Deux pictos en haut à droite du minuteur coupent ou activent les bips et
+  l'annonce vocale.
 - Annonce vocale hors ligne (Piper, voix française « siwis ») : la
   répétition, puis le libellé et la durée de chaque étape. Les phrases sont
   synthétisées à l'avance et gardées dans `~/.cache/interval-timer/voice`.
