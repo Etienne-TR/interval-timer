@@ -177,8 +177,6 @@ ApplicationWindow {
     readonly property color phaseColor: colorOf(curType)
     readonly property real fraction: phase === "done" ? 1
         : phaseMs > 0 ? Math.max(0, Math.min(1, remainingMs / phaseMs)) : 0
-    // Répétitions terminées du bloc en cours.
-    readonly property int roundsDone: phase === "done" ? round : Math.max(0, round - 1)
     readonly property real elapsedMs: phase === "idle" ? 0
         : elapsedBaseMs + (phase === "run" ? Math.max(0, phaseMs - remainingMs) : 0)
     // Temps total de la séance (-1 : sans fin).
@@ -495,10 +493,10 @@ ApplicationWindow {
             const n = blockModel.count ? blockRounds(0) : 0
             return n > 0 ? n + (n > 1 ? " répétitions" : " répétition") : "Répétitions sans fin"
         }
-        const n = blockRounds(block), d = roundsDone
-        const done = n > 0 ? d + " / " + n + (n > 1 ? " faites" : " faite") : d + (d > 1 ? " faites" : " faite")
+        const n = blockRounds(block)
+        const rep = "Répétition " + round + (n > 0 ? " sur " + n : "")
         const name = blockModel.get(block).name
-        return multiBlock && name !== "" ? name + " · " + done : done
+        return multiBlock && name !== "" ? name + " · " + rep : rep
     }
 
     // Raccourcis : Espace = lecture / pause, R = remise à zéro (sans effet
