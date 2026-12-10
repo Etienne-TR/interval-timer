@@ -15,20 +15,33 @@ ApplicationWindow {
     title: "Minuteur fractionné"
     color: theme.bg
 
+    // ---- Couleurs ------------------------------------------------------------
+    // Couleurs neutres tirées du thème du système (sous Noctalia :
+    // ~/.config/kdeglobals, lu par Qt via le thème « kde », mis à jour en
+    // direct). Les couleurs de type gardent leur sens ; une variante plus
+    // foncée est prise sur fond clair pour rester lisible.
+    SystemPalette { id: sys; colorGroup: SystemPalette.Active }
+    function mix(a, b, t) {
+        return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
+    }
+
     QtObject {
         id: theme
-        readonly property color bg: "#1e2127"
-        readonly property color surface: "#282c34"
-        readonly property color hover: "#2b3038"
-        readonly property color line: "#30353e"
-        readonly property color track: "#3a3f4b"
-        readonly property color text: "#e8eaed"
-        readonly property color muted: "#9aa0a6"
-        readonly property color danger: "#f87171"
-        readonly property color prep: "#fbbf24"
-        readonly property color work: "#4ade80"
-        readonly property color trans: "#c084fc"
-        readonly property color rest: "#60a5fa"
+        readonly property bool dark: sys.window.hslLightness < 0.5
+        readonly property color bg: sys.window
+        readonly property color text: sys.windowText
+        readonly property color surface: win.mix(bg, text, dark ? 0.06 : 0.04)
+        readonly property color hover: win.mix(bg, text, 0.05)
+        readonly property color line: win.mix(bg, text, 0.09)
+        readonly property color track: win.mix(bg, text, dark ? 0.16 : 0.12)
+        readonly property color muted: win.mix(text, bg, 0.42)
+        readonly property color danger: dark ? "#f87171" : "#dc2626"
+        readonly property color prep: dark ? "#fbbf24" : "#d97706"
+        readonly property color work: dark ? "#4ade80" : "#16a34a"
+        readonly property color trans: dark ? "#c084fc" : "#9333ea"
+        readonly property color rest: dark ? "#60a5fa" : "#2563eb"
+        // Texte posé sur une couleur de type (bouton Lecture, bouton principal)
+        readonly property color onAccent: dark ? "#1e2127" : "#ffffff"
     }
 
     // Couleurs des contrôles (style Basic) : champs et compteurs.
@@ -540,7 +553,7 @@ ApplicationWindow {
         // ---- Minuteur : anneaux et commandes ------------------------------
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.fillHeight: win.wide
             spacing: 16
 
             // Anneaux et boutons forment un bloc aligné en haut, comme la
@@ -552,49 +565,48 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 180
-                Layout.maximumHeight: geom(sizeForWidth).bottom
+                Layout.maximumHeight: geom(fitSize(width, 1e6)).bottom
+                // Fenêtre étroite : le minuteur prend au plus 55 % de la
+                // hauteur, la liste des blocs suit juste dessous.
+                Layout.preferredHeight: win.wide ? -1 : geom(fitSize(width, win.height * 0.55)).bottom
 
-                // Grand anneau en haut ; petit anneau (diamètre 0,36 × le
-                // grand) posé en diagonale en bas à droite, à `gap` du grand ;
-                // boutons juste sous le grand anneau, descendus seulement si
-                // Lecture ou Suivant toucheraient le petit anneau.
-                readonly property real gap: 10
+                // Grand anneau en haut ; dessous, la rangée de boutons
+                // (80 px) et, à sa droite, le petit anneau (diamètre 0,36 × le
+                // grand), bas alignés. Le petit anneau s'écarte autant qu'il
+                // faut pour ne toucher ni Suivant ni le grand anneau.
+                readonly property real gap: 12
                 readonly property real k: 0.36
-                readonly property real sizeForWidth:
-                    (width - 2 * 0.7071 * gap) / (2 * (0.7071 * (0.5 + k / 2) + k / 2))
 
-                // Pour un grand anneau de diamètre s : haut des boutons et bas
-                // de l'ensemble (origine : haut du grand anneau).
+                // Pour un grand anneau de diamètre s (origine : haut du grand
+                // anneau, centre horizontal du grand anneau).
                 function geom(s) {
                     const r = s * k / 2
-                    const d = 0.7071 * (s / 2 + r + gap)
-                    const sy = s / 2 + d                 // centre du petit anneau
-                    // Bouton de rayon rad, centré à dx du centre : haut de la
-                    // rangée de boutons (80 px) pour rester à 8 px du petit anneau.
-                    const clear = (dx, rad) => {
-                        const R = rad + r + 8, ddx = dx - d
-                        return Math.abs(ddx) >= R ? 0 : sy + Math.sqrt(R * R - ddx * ddx) - 40
+                    const top = s + 14                   // haut des boutons
+                    const bottom = top + 80
+                    const sy = bottom - r                // centre du petit anneau
+                    const dy = sy - s / 2
+                    const reach = s / 2 + r + gap        // distance au grand anneau
+                    const dx = Math.max(84 + 28 + gap + r,
+                                        Math.sqrt(Math.max(0, reach * reach - dy * dy)))
+                    return { top: top, bottom: bottom, dx: dx, sy: sy, r: r }
+                }
+                // Plus grand diamètre qui tient dans w × h.
+                function fitSize(w, h) {
+                    let sz = Math.min(w, h)
+                    for (let i = 0; i < 60 && sz > 0; i++) {
+                        const g = geom(sz)
+                        if (g.bottom <= h + 0.5 && g.dx + g.r <= w / 2 + 0.5) break
+                        sz *= 0.97
                     }
-                    const top = Math.max(s + 14, clear(84, 28), clear(0, 40))
-                    return { top: top, bottom: Math.max(top + 80, sy + r) }
+                    return Math.max(0, sz)
                 }
 
-                // Diamètre : celui permis par la largeur, réduit si la hauteur
-                // manque (quelques passes, la géométrie étant presque linéaire).
-                readonly property real size: {
-                    let sz = Math.max(0, sizeForWidth)
-                    for (let i = 0; i < 4 && sz > 0; i++) {
-                        const bottom = geom(sz).bottom
-                        if (bottom <= height + 0.5) break
-                        sz *= height / bottom
-                    }
-                    return sz
-                }
-                readonly property real small: size * k
-                readonly property real d: 0.7071 * (size / 2 + small / 2 + gap)
+                readonly property real size: fitSize(width, height)
+                readonly property var g: geom(size)
+                readonly property real small: g.r * 2
                 readonly property real cx: width / 2
                 readonly property real cy: size / 2
-                readonly property real buttonsTop: geom(size).top
+                readonly property real buttonsTop: g.top
                 readonly property real stroke: Math.max(10, size * 0.07)
                 readonly property real radius: (size - stroke) / 2
 
@@ -669,7 +681,7 @@ ApplicationWindow {
                 // petit anneau
                 Row {
                     x: totalRing.x + totalRing.width - width
-                    y: Math.max(0, dial.cy - dial.size / 2)
+                    y: 0
                     spacing: 6
                     z: 2
 
@@ -765,8 +777,8 @@ ApplicationWindow {
                 // Séance : temps écoulé sur temps total
                 Item {
                     id: totalRing
-                    x: dial.cx + dial.d - dial.small / 2
-                    y: dial.cy + dial.d - dial.small / 2
+                    x: dial.cx + dial.g.dx - dial.small / 2
+                    y: dial.g.sy - dial.small / 2
                     width: dial.small
                     height: dial.small
 
@@ -888,7 +900,7 @@ ApplicationWindow {
                                 visible: !win.running
                                 preferredRendererType: Shape.CurveRenderer
                                 ShapePath {
-                                    strokeColor: "transparent"; fillColor: theme.bg
+                                    strokeColor: "transparent"; fillColor: theme.onAccent
                                     startX: 33; startY: 26
                                     PathLine { x: 56; y: 40 }
                                     PathLine { x: 33; y: 54 }
@@ -900,8 +912,8 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 visible: win.running
                                 spacing: 8
-                                Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
-                                Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
+                                Rectangle { width: 7; height: 26; radius: 2; color: theme.onAccent }
+                                Rectangle { width: 7; height: 26; radius: 2; color: theme.onAccent }
                             }
                         }
                     }
@@ -941,13 +953,13 @@ ApplicationWindow {
                 }
             }
 
-            Item { Layout.fillHeight: true }
+            Item { Layout.fillHeight: true; visible: win.wide }
         }
 
         // ---- Blocs et réglages --------------------------------------------
         ColumnLayout {
             Layout.fillWidth: !win.wide
-            Layout.fillHeight: win.wide
+            Layout.fillHeight: true
             Layout.preferredWidth: win.wide ? Math.min(480, win.width * 0.45) : -1
             Layout.alignment: Qt.AlignTop
             spacing: 12
@@ -956,8 +968,7 @@ ApplicationWindow {
             Flickable {
                 id: blocksView
                 Layout.fillWidth: true
-                Layout.preferredHeight: win.wide ? -1 : Math.min(contentHeight, win.height * 0.42)
-                Layout.fillHeight: win.wide
+                Layout.fillHeight: true
                 contentHeight: blocksCol.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -1229,7 +1240,7 @@ ApplicationWindow {
         rightPadding: 14
         contentItem: Label {
             text: fb.text
-            color: fb.primary ? theme.bg : fb.tint
+            color: fb.primary ? theme.onAccent : fb.tint
             opacity: fb.enabled ? 1 : 0.4
             font.pixelSize: 14
             font.weight: fb.primary ? Font.DemiBold : Font.Normal

@@ -17,6 +17,9 @@ début de chaque phase.
   étroite : l'un au-dessus de l'autre.
 - Petit anneau à côté du grand : temps écoulé sur temps total de la séance ;
   répétition en cours du bloc (« Répétition 2 sur 4 ») ; signal de fin.
+- Couleurs neutres prises dans le thème du système (palette Qt, par exemple
+  celle de Noctalia via kdeglobals) ; couleurs de type plus foncées sur fond
+  clair.
 - Deux pictos en haut à droite du minuteur coupent ou activent les bips et
   l'annonce vocale.
 - Annonce vocale hors ligne (Piper, voix française « siwis ») : la
