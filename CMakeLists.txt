@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.21)
+project(interval-timer LANGUAGES CXX)
+
+find_package(Qt6 REQUIRED COMPONENTS Gui Qml)
+
+set(QML_DIR "${CMAKE_INSTALL_PREFIX}/share/interval-timer")
+
+add_executable(interval-timer src/main.cpp)
+target_compile_definitions(interval-timer PRIVATE QML_DIR="${QML_DIR}")
+target_link_libraries(interval-timer PRIVATE Qt6::Gui Qt6::Qml)
+
+install(TARGETS interval-timer DESTINATION bin)
+install(DIRECTORY qml/ DESTINATION share/interval-timer)
+install(FILES ${CMAKE_BINARY_DIR}/work.wav ${CMAKE_BINARY_DIR}/rest.wav
+        DESTINATION share/interval-timer)
+install(FILES icon.svg DESTINATION share/icons/hicolor/scalable/apps
+        RENAME interval-timer.svg)
