@@ -11,7 +11,7 @@ target_link_libraries(interval-timer PRIVATE Qt6::Gui Qt6::Qml)
 
 install(TARGETS interval-timer DESTINATION bin)
 install(DIRECTORY qml/ DESTINATION share/interval-timer)
-install(FILES ${CMAKE_BINARY_DIR}/work.wav ${CMAKE_BINARY_DIR}/rest.wav
+install(FILES ${CMAKE_BINARY_DIR}/work.wav ${CMAKE_BINARY_DIR}/rest.wav ${CMAKE_BINARY_DIR}/done.wav
         DESTINATION share/interval-timer)
 install(FILES icon.svg DESTINATION share/icons/hicolor/scalable/apps
         RENAME interval-timer.svg)

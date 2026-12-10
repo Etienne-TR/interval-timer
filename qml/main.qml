@@ -8,9 +8,9 @@ import QtCore
 ApplicationWindow {
     id: win
     width: 380
-    height: 560
+    height: 640
     minimumWidth: 320
-    minimumHeight: 480
+    minimumHeight: 560
     visible: true
     title: "Minuteur fractionné"
     color: theme.bg
@@ -22,6 +22,7 @@ ApplicationWindow {
         readonly property color track: "#3a3f4b"
         readonly property color text: "#e8eaed"
         readonly property color muted: "#9aa0a6"
+        readonly property color prep: "#fbbf24"
         readonly property color work: "#4ade80"
         readonly property color rest: "#60a5fa"
     }
@@ -30,34 +31,64 @@ ApplicationWindow {
     Settings {
         id: settings
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/interval-timer.ini"
+        property int prepSeconds: 10   // délai avant la première répétition (0 = aucun)
         property int workSeconds: 30
         property int restSeconds: 15
+        property int rounds: 8         // nombre de répétitions (0 = sans fin)
     }
 
     // ---- État ------------------------------------------------------------
-    // phase : "idle" (prêt), "work" ou "rest"
+    // phase : "idle" (prêt), "prep" (délai de départ, joué une seule fois),
+    // "work", "rest" ou "done" (toutes les répétitions faites).
+    // Enchaînement : prep → work → rest → work → … → work → done
+    // (pas de récupération après la dernière répétition).
     property string phase: "idle"
     property bool running: false
     property int cycle: 0
-    property real phaseMs: settings.workSeconds * 1000   // durée de la phase en cours
-    property real remainingMs: phaseMs                    // temps restant
-    property real endTime: 0                              // horodatage de fin (si running)
+    property real phaseMs: firstDuration()   // durée de la phase en cours
+    property real remainingMs: phaseMs       // temps restant
+    property real endTime: 0                 // horodatage de fin (si running)
 
-    readonly property color phaseColor: phase === "rest" ? theme.rest : theme.work
-    readonly property real fraction: phaseMs > 0 ? Math.max(0, Math.min(1, remainingMs / phaseMs)) : 0
+    function colorOf(p) {
+        return p === "prep" ? theme.prep : p === "rest" ? theme.rest : theme.work
+    }
+    readonly property string displayPhase: phase === "idle" ? firstPhase() : phase
+    readonly property color phaseColor: colorOf(displayPhase)
+    readonly property real fraction: phase === "done" ? 1
+        : phaseMs > 0 ? Math.max(0, Math.min(1, remainingMs / phaseMs)) : 0
+
+    function firstPhase() { return settings.prepSeconds > 0 ? "prep" : "work" }
+    function firstDuration() { return durationOf(firstPhase()) }
 
     function durationOf(p) {
-        return (p === "rest" ? settings.restSeconds : settings.workSeconds) * 1000
+        return (p === "prep" ? settings.prepSeconds
+              : p === "rest" ? settings.restSeconds : settings.workSeconds) * 1000
     }
 
     function enterPhase(p, startAt) {
         phase = p
+        if (p === "done") {
+            running = false
+            phaseMs = 0
+            remainingMs = 0
+            doneSound.play()
+            return
+        }
         if (p === "work")
             cycle += 1
         phaseMs = durationOf(p)
         endTime = startAt + phaseMs
         remainingMs = phaseMs
-        ;(p === "work" ? workSound : restSound).play()
+        // Pas de bip au début du délai : il démarre avec le clic.
+        if (p === "work") workSound.play()
+        else if (p === "rest") restSound.play()
+    }
+
+    function nextPhase() {
+        if (phase === "prep" || phase === "rest")
+            return "work"
+        // fin d'une phase de travail
+        return settings.rounds > 0 && cycle >= settings.rounds ? "done" : "rest"
     }
 
     function toggle() {
@@ -65,8 +96,10 @@ ApplicationWindow {
             remainingMs = Math.max(0, endTime - Date.now())
             running = false
         } else {
+            if (phase === "done")
+                reset()
             if (phase === "idle")
-                enterPhase("work", Date.now())
+                enterPhase(firstPhase(), Date.now())
             else
                 endTime = Date.now() + remainingMs
             running = true
@@ -77,7 +110,7 @@ ApplicationWindow {
         running = false
         phase = "idle"
         cycle = 0
-        phaseMs = durationOf("work")
+        phaseMs = firstDuration()
         remainingMs = phaseMs
     }
 
@@ -90,28 +123,36 @@ ApplicationWindow {
         onTriggered: {
             const now = Date.now()
             // Boucle au cas où plusieurs phases se seraient écoulées d'un coup.
-            while (now >= win.endTime) {
-                const next = win.phase === "work" ? "rest" : "work"
-                win.enterPhase(next, win.endTime)
-            }
-            win.remainingMs = win.endTime - now
+            while (win.running && now >= win.endTime)
+                win.enterPhase(win.nextPhase(), win.endTime)
+            if (win.running)
+                win.remainingMs = win.endTime - now
         }
     }
 
-    // Réglages modifiés hors course : la phase affichée suit.
+    // Réglages modifiés à l'arrêt : l'affichage de départ suit.
     Connections {
         target: settings
+        function onPrepSecondsChanged() { if (win.phase === "idle") win.reset() }
         function onWorkSecondsChanged() { if (win.phase === "idle") win.reset() }
     }
 
-    SoundEffect { id: workSound; source: Qt.resolvedUrl("work.wav") }
-    SoundEffect { id: restSound; source: Qt.resolvedUrl("rest.wav") }
+    SoundEffect { id: workSound; source: soundDir + "/work.wav" }
+    SoundEffect { id: restSound; source: soundDir + "/rest.wav" }
+    SoundEffect { id: doneSound; source: soundDir + "/done.wav" }
 
     function fmt(ms) {
         const s = Math.ceil(ms / 1000)
         const m = Math.floor(s / 60)
         const r = s % 60
         return m + ":" + (r < 10 ? "0" : "") + r
+    }
+
+    function cycleText() {
+        const total = settings.rounds > 0 ? settings.rounds : "∞"
+        if (phase === "idle" || phase === "prep")
+            return settings.rounds > 0 ? settings.rounds + " répétitions" : "Répétitions sans fin"
+        return "Cycle " + cycle + " / " + total
     }
 
     // Raccourcis : Espace = lecture / pause, R = remise à zéro.
@@ -173,8 +214,8 @@ ApplicationWindow {
 
                 Label {
                     Layout.alignment: Qt.AlignHCenter
-                    text: win.phase === "work" ? "Travail"
-                        : win.phase === "rest" ? "Récupération" : "Prêt"
+                    text: ({ idle: "Prêt", prep: "Préparation", work: "Travail",
+                             rest: "Récupération", done: "Terminé" })[win.phase]
                     color: win.phase === "idle" ? theme.muted : win.phaseColor
                     font.pixelSize: Math.max(14, dial.size * 0.07)
                     font.weight: Font.DemiBold
@@ -188,12 +229,12 @@ ApplicationWindow {
                     font.pixelSize: Math.max(32, dial.size * 0.22)
                     font.weight: Font.Light
                     font.features: { "tnum": 1 }
-                    opacity: !win.running && win.phase !== "idle" ? 0.5 : 1
+                    opacity: !win.running && win.phase !== "idle" && win.phase !== "done" ? 0.5 : 1
                     Behavior on opacity { NumberAnimation { duration: 150 } }
                 }
                 Label {
                     Layout.alignment: Qt.AlignHCenter
-                    text: win.cycle > 0 ? "Cycle " + win.cycle : " "
+                    text: win.cycleText()
                     color: theme.muted
                     font.pixelSize: Math.max(12, dial.size * 0.05)
                 }
@@ -244,7 +285,8 @@ ApplicationWindow {
                 implicitWidth: 80; implicitHeight: 80
                 onClicked: win.toggle()
                 ToolTip.visible: hovered
-                ToolTip.text: win.running ? "Pause (Espace)" : "Démarrer (Espace)"
+                ToolTip.text: win.running ? "Pause (Espace)"
+                            : win.phase === "done" ? "Recommencer (Espace)" : "Démarrer (Espace)"
                 background: Rectangle {
                     radius: width / 2
                     color: playBtn.down ? Qt.darker(win.phaseColor, 1.25)
@@ -293,28 +335,45 @@ ApplicationWindow {
                 anchors.margins: 12
                 spacing: 8
 
-                DurationRow {
+                SettingRow {
+                    label: "Préparation"
+                    accent: theme.prep
+                    from: 0
+                    value: settings.prepSeconds
+                    onEdited: (v) => settings.prepSeconds = v
+                }
+                SettingRow {
                     label: "Travail"
                     accent: theme.work
                     value: settings.workSeconds
                     onEdited: (v) => settings.workSeconds = v
                 }
-                DurationRow {
+                SettingRow {
                     label: "Récupération"
                     accent: theme.rest
                     value: settings.restSeconds
                     onEdited: (v) => settings.restSeconds = v
                 }
+                SettingRow {
+                    label: "Répétitions"
+                    accent: theme.muted
+                    duration: false
+                    value: settings.rounds
+                    onEdited: (v) => settings.rounds = v
+                }
             }
         }
     }
 
-    // Ligne « libellé ……… [− 0:30 +] »
-    component DurationRow: RowLayout {
+    // Ligne « libellé ……… [− 0:30 +] » : une durée en secondes (affichée
+    // m:ss, pas de 5 s) ou un nombre de répétitions (0 = ∞).
+    component SettingRow: RowLayout {
         id: row
         property string label
         property color accent
         property int value
+        property bool duration: true
+        property int from: duration ? 5 : 0
         signal edited(int v)
         spacing: 10
 
@@ -327,20 +386,24 @@ ApplicationWindow {
         }
         SpinBox {
             id: spin
-            from: 5
-            to: 60 * 60
-            stepSize: 5
+            from: row.from
+            to: row.duration ? 60 * 60 : 99
+            stepSize: row.duration ? 5 : 1
             editable: true
             value: row.value
             onValueModified: row.edited(value)
             implicitWidth: 150
 
-            textFromValue: (v) => win.fmt(v * 1000)
+            textFromValue: (v) => row.duration ? win.fmt(v * 1000) : (v === 0 ? "∞" : String(v))
             valueFromText: (t) => {
+                if (!row.duration)
+                    return t === "∞" ? 0 : (parseInt(t, 10) || 0)
                 const parts = t.split(":").map(x => parseInt(x, 10) || 0)
                 return parts.length > 1 ? parts[0] * 60 + parts[1] : parts[0]
             }
-            validator: RegularExpressionValidator { regularExpression: /^\d{1,2}(:\d{0,2})?$/ }
+            validator: RegularExpressionValidator {
+                regularExpression: row.duration ? /^\d{1,2}(:\d{0,2})?$/ : /^(\d{1,2}|∞)$/
+            }
 
             palette.base: theme.bg
             palette.text: theme.text

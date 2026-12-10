@@ -39,16 +39,21 @@ stdenv.mkDerivation {
     qt6.qtsvg
   ];
 
-  # Les deux signaux sonores sont synthétisés ici (dans le dossier de
+  # Les signaux sonores sont synthétisés ici (dans le dossier de
   # construction, où CMake les installe) : pas de binaire dans le dépôt.
   #  - travail : deux bips aigus et brefs ;
-  #  - récupération : un bip plus grave et plus long.
+  #  - récupération : un bip plus grave et plus long ;
+  #  - fin de séance : trois notes montantes.
   postConfigure = ''
     beep() { sox -q -n -r 48000 -b 16 -c 1 "$1" synth "$2" sine "$3" fade q 0.005 "$2" 0.04 vol 0.6; }
     beep b1.wav 0.12 1046
     sox -q -n -r 48000 -b 16 -c 1 gap.wav trim 0 0.08
     sox -q b1.wav gap.wav b1.wav work.wav
     beep rest.wav 0.45 659
+    beep n1.wav 0.14 784
+    beep n2.wav 0.14 988
+    beep n3.wav 0.40 1175
+    sox -q n1.wav gap.wav n2.wav gap.wav n3.wav done.wav
   '';
 
   desktopItems = [
