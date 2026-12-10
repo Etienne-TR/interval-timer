@@ -543,6 +543,10 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 16
 
+            // Anneaux et boutons forment un bloc centré verticalement : les
+            // deux espaceurs se partagent la hauteur en trop.
+            Item { Layout.fillHeight: true }
+
             // Anneaux : l'étape en cours (grand, centré) et la séance entière
             // (petit, en bas à droite, dans l'angle laissé libre par le grand).
             Item {
@@ -550,6 +554,13 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 180
+                // Hauteur utile pour la largeur disponible : au-delà, l'espace
+                // va aux espaceurs.
+                Layout.maximumHeight: idealHeight
+                readonly property real sizeForWidth:
+                    (width - 2 * 0.7071 * gap) / (2 * (0.7071 * (0.5 + k / 2) + k / 2))
+                readonly property real idealHeight:
+                    Math.max(180, sizeForWidth * (0.5 + 0.7071 * (0.5 + k / 2) + k / 2) + 0.7071 * gap)
 
                 // Petit anneau : diamètre 0,36 × le grand, posé en diagonale à
                 // `gap` du grand. d = décalage (en x comme en y) entre les centres.
@@ -907,6 +918,7 @@ ApplicationWindow {
                 }
             }
 
+            Item { Layout.fillHeight: true }
         }
 
         // ---- Blocs et réglages --------------------------------------------
