@@ -6,7 +6,7 @@ début de chaque phase.
 
 - Une séance est une suite de blocs, chacun avec son nom, son nombre de
   répétitions (0 = sans fin) et sa liste d'étapes. Un clic sur l'en-tête d'un
-  bloc ou un double-clic sur une étape ouvre son édition ; « Ajouter une
+  bloc ou sur une étape ouvre son édition ; « Ajouter une
   étape » et « Ajouter un bloc » en créent ; une étape se déplace dans son
   bloc en glissant sa ligne.
 - Étape : libellé, type (préparation, travail, transition, récupération),

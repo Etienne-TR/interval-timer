@@ -1019,7 +1019,7 @@ ApplicationWindow {
     }
 
     // ---- Ligne d'étape : ⋮⋮ ●  Libellé  type ……… 0:50 -----------------------
-    // Double-clic : édition. Glisser la ligne : la déplacer (dans son bloc).
+    // Clic : édition. Glisser la ligne : la déplacer (dans son bloc).
     component StepRow: Item {
         id: wrapper
         required property int index
@@ -1059,7 +1059,7 @@ ApplicationWindow {
                 id: rowMouse
                 // Toute la ligne se glisse pour la déplacer : elle reste dans
                 // la liste et prend la place de celle que survole la souris
-                // (les lignes ont toutes la même hauteur). Double-clic :
+                // (les lignes ont toutes la même hauteur). Clic sans bouger :
                 // édition.
                 property bool dragging: false
                 property real pressY: 0
@@ -1085,13 +1085,14 @@ ApplicationWindow {
                 onReleased: {
                     if (dragging)
                         win.edited()
+                    else
+                        editor.openEdit(wrapper.blockIndex, wrapper.index)
                     dragging = false
                 }
                 onCanceled: dragging = false
-                onDoubleClicked: editor.openEdit(wrapper.blockIndex, wrapper.index)
                 ToolTip.visible: containsMouse && !pressed
                 ToolTip.delay: 1200
-                ToolTip.text: "Glisser pour déplacer, double-clic pour modifier"
+                ToolTip.text: "Clic pour modifier, glisser pour déplacer"
             }
 
             RowLayout {
