@@ -7,10 +7,10 @@ import QtCore
 
 ApplicationWindow {
     id: win
-    width: 500
-    height: 820
+    width: 920
+    height: 640
     minimumWidth: 400
-    minimumHeight: 620
+    minimumHeight: 520
     visible: true
     title: "Minuteur fractionné"
     color: theme.bg
@@ -520,411 +520,435 @@ ApplicationWindow {
     TapHandler { onTapped: win.contentItem.forceActiveFocus() }
 
     // ---- Interface -------------------------------------------------------
-    ColumnLayout {
+    // Fenêtre large : minuteur à gauche, blocs à droite. Fenêtre étroite :
+    // l'un au-dessus de l'autre.
+    readonly property bool wide: width >= 760
+
+    GridLayout {
         anchors.fill: parent
         anchors.margins: 20
-        spacing: 16
+        columns: win.wide ? 2 : 1
+        columnSpacing: 32
+        rowSpacing: 16
 
-        // Anneaux : l'étape en cours (grand, centré) et la séance entière
-        // (petit, en bas à droite, dans l'angle laissé libre par le grand).
-        Item {
-            id: dial
+        // ---- Minuteur : anneaux et commandes ------------------------------
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 180
+            spacing: 16
 
-            // Petit anneau : diamètre 0,36 × le grand, posé en diagonale à
-            // `gap` du grand. d = décalage (en x comme en y) entre les centres.
-            readonly property real gap: 10
-            readonly property real k: 0.36
-            readonly property real size: Math.max(0, Math.min(
-                (width - 2 * 0.7071 * gap) / (2 * (0.7071 * (0.5 + k / 2) + k / 2)),
-                (height - 0.7071 * gap) / (0.5 + 0.7071 * (0.5 + k / 2) + k / 2)))
-            readonly property real small: size * k
-            readonly property real d: 0.7071 * (size / 2 + small / 2 + gap)
-            readonly property real cx: width / 2
-            readonly property real cy: (height - (size / 2 + d + small / 2)) / 2 + size / 2
-            readonly property real stroke: Math.max(10, size * 0.07)
-            readonly property real radius: (size - stroke) / 2
-
-            Shape {
-                id: mainRing
-                x: dial.cx - dial.size / 2
-                y: dial.cy - dial.size / 2
-                width: dial.size
-                height: dial.size
-                preferredRendererType: Shape.CurveRenderer
-
-                ShapePath {
-                    strokeColor: theme.track
-                    strokeWidth: dial.stroke
-                    fillColor: "transparent"
-                    capStyle: ShapePath.RoundCap
-                    PathAngleArc {
-                        centerX: dial.size / 2; centerY: dial.size / 2
-                        radiusX: dial.radius; radiusY: dial.radius
-                        startAngle: 0; sweepAngle: 360
-                    }
-                }
-                ShapePath {
-                    strokeColor: win.phaseColor
-                    strokeWidth: dial.stroke
-                    fillColor: "transparent"
-                    capStyle: ShapePath.RoundCap
-                    PathAngleArc {
-                        centerX: dial.size / 2; centerY: dial.size / 2
-                        radiusX: dial.radius; radiusY: dial.radius
-                        startAngle: -90
-                        sweepAngle: 360 * win.fraction
-                    }
-                }
-            }
-
-            ColumnLayout {
-                anchors.centerIn: mainRing
-                width: dial.size * 0.75
-                spacing: 4
-
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.maximumWidth: parent.width
-                    elide: Text.ElideRight
-                    text: win.centerLabel()
-                    color: win.phase === "idle" ? theme.muted : win.phaseColor
-                    font.pixelSize: Math.max(14, dial.size * 0.07)
-                    font.weight: Font.DemiBold
-                    font.capitalization: Font.AllUppercase
-                    font.letterSpacing: 2
-                }
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: win.fmt(win.remainingMs)
-                    color: theme.text
-                    font.pixelSize: Math.max(32, dial.size * 0.22)
-                    font.weight: Font.Light
-                    font.features: { "tnum": 1 }
-                    opacity: !win.running && win.phase === "run" ? 0.5 : 1
-                    Behavior on opacity { NumberAnimation { duration: 150 } }
-                }
-                Label {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: win.cycleText()
-                    color: theme.muted
-                    font.pixelSize: Math.max(12, dial.size * 0.05)
-                }
-            }
-
-            // Séance : temps écoulé sur temps total
+            // Anneaux : l'étape en cours (grand, centré) et la séance entière
+            // (petit, en bas à droite, dans l'angle laissé libre par le grand).
             Item {
-                id: totalRing
-                x: dial.cx + dial.d - dial.small / 2
-                y: dial.cy + dial.d - dial.small / 2
-                width: dial.small
-                height: dial.small
+                id: dial
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 180
 
-                readonly property real stroke: Math.max(4, width * 0.06)
-                readonly property real radius: (width - stroke) / 2
-                readonly property real fraction: win.totalMs > 0 ? Math.min(1, win.elapsedMs / win.totalMs) : 0
+                // Petit anneau : diamètre 0,36 × le grand, posé en diagonale à
+                // `gap` du grand. d = décalage (en x comme en y) entre les centres.
+                readonly property real gap: 10
+                readonly property real k: 0.36
+                readonly property real size: Math.max(0, Math.min(
+                    (width - 2 * 0.7071 * gap) / (2 * (0.7071 * (0.5 + k / 2) + k / 2)),
+                    (height - 0.7071 * gap) / (0.5 + 0.7071 * (0.5 + k / 2) + k / 2)))
+                readonly property real small: size * k
+                readonly property real d: 0.7071 * (size / 2 + small / 2 + gap)
+                readonly property real cx: width / 2
+                readonly property real cy: (height - (size / 2 + d + small / 2)) / 2 + size / 2
+                readonly property real stroke: Math.max(10, size * 0.07)
+                readonly property real radius: (size - stroke) / 2
 
                 Shape {
-                    anchors.fill: parent
+                    id: mainRing
+                    x: dial.cx - dial.size / 2
+                    y: dial.cy - dial.size / 2
+                    width: dial.size
+                    height: dial.size
                     preferredRendererType: Shape.CurveRenderer
+
                     ShapePath {
                         strokeColor: theme.track
-                        strokeWidth: totalRing.stroke
+                        strokeWidth: dial.stroke
                         fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
                         PathAngleArc {
-                            centerX: totalRing.width / 2; centerY: totalRing.height / 2
-                            radiusX: totalRing.radius; radiusY: totalRing.radius
+                            centerX: dial.size / 2; centerY: dial.size / 2
+                            radiusX: dial.radius; radiusY: dial.radius
                             startAngle: 0; sweepAngle: 360
                         }
                     }
                     ShapePath {
-                        strokeColor: theme.text
-                        strokeWidth: totalRing.stroke
+                        strokeColor: win.phaseColor
+                        strokeWidth: dial.stroke
                         fillColor: "transparent"
                         capStyle: ShapePath.RoundCap
                         PathAngleArc {
-                            centerX: totalRing.width / 2; centerY: totalRing.height / 2
-                            radiusX: totalRing.radius; radiusY: totalRing.radius
+                            centerX: dial.size / 2; centerY: dial.size / 2
+                            radiusX: dial.radius; radiusY: dial.radius
                             startAngle: -90
-                            sweepAngle: 360 * totalRing.fraction
+                            sweepAngle: 360 * win.fraction
                         }
                     }
                 }
 
                 ColumnLayout {
-                    anchors.centerIn: parent
-                    spacing: 0
+                    anchors.centerIn: mainRing
+                    width: dial.size * 0.75
+                    spacing: 4
+
                     Label {
                         Layout.alignment: Qt.AlignHCenter
-                        text: win.fmt(win.elapsedMs)
+                        Layout.maximumWidth: parent.width
+                        elide: Text.ElideRight
+                        text: win.centerLabel()
+                        color: win.phase === "idle" ? theme.muted : win.phaseColor
+                        font.pixelSize: Math.max(14, dial.size * 0.07)
+                        font.weight: Font.DemiBold
+                        font.capitalization: Font.AllUppercase
+                        font.letterSpacing: 2
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: win.fmt(win.remainingMs)
                         color: theme.text
-                        font.pixelSize: Math.max(12, totalRing.width * 0.2)
+                        font.pixelSize: Math.max(32, dial.size * 0.22)
+                        font.weight: Font.Light
                         font.features: { "tnum": 1 }
+                        opacity: !win.running && win.phase === "run" ? 0.5 : 1
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
-                        text: win.totalMs < 0 ? "sans fin" : "sur " + win.fmt(win.totalMs)
+                        text: win.cycleText()
                         color: theme.muted
-                        font.pixelSize: Math.max(9, totalRing.width * 0.11)
-                        font.features: { "tnum": 1 }
+                        font.pixelSize: Math.max(12, dial.size * 0.05)
                     }
                 }
 
-                ToolTip.visible: totalHover.hovered
-                ToolTip.text: "Temps écoulé de la séance, sur le temps total"
-                ToolTip.delay: 600
-                HoverHandler { id: totalHover }
-            }
-        }
+                // Séance : temps écoulé sur temps total
+                Item {
+                    id: totalRing
+                    x: dial.cx + dial.d - dial.small / 2
+                    y: dial.cy + dial.d - dial.small / 2
+                    width: dial.small
+                    height: dial.small
 
-        // Boutons
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 16
+                    readonly property real stroke: Math.max(4, width * 0.06)
+                    readonly property real radius: (width - stroke) / 2
+                    readonly property real fraction: win.totalMs > 0 ? Math.min(1, win.elapsedMs / win.totalMs) : 0
 
-            RoundButton {
-                id: resetBtn
-                implicitWidth: 56; implicitHeight: 56
-                enabled: win.phase !== "idle"
-                focusPolicy: Qt.NoFocus
-                onClicked: win.reset()
-                ToolTip.visible: hovered
-                ToolTip.text: "Remettre à zéro (R)"
-                background: Rectangle {
-                    radius: width / 2
-                    color: resetBtn.down ? Qt.lighter(theme.surface, 1.4)
-                         : resetBtn.hovered ? Qt.lighter(theme.surface, 1.2) : theme.surface
-                }
-                contentItem: Shape {
-                    opacity: resetBtn.enabled ? 1 : 0.35
-                    preferredRendererType: Shape.CurveRenderer
-                    // Flèche circulaire
-                    ShapePath {
-                        strokeColor: theme.text; strokeWidth: 2.5
-                        fillColor: "transparent"; capStyle: ShapePath.RoundCap
-                        PathAngleArc {
-                            centerX: 28; centerY: 28; radiusX: 10; radiusY: 10
-                            startAngle: -60; sweepAngle: 300
-                        }
-                    }
-                    ShapePath {
-                        strokeColor: "transparent"; fillColor: theme.text
-                        startX: 33; startY: 14
-                        PathLine { x: 39; y: 20 }
-                        PathLine { x: 31; y: 22 }
-                        PathLine { x: 33; y: 14 }
-                    }
-                }
-            }
-
-            RoundButton {
-                id: playBtn
-                implicitWidth: 80; implicitHeight: 80
-                focusPolicy: Qt.NoFocus
-                onClicked: win.toggle()
-                ToolTip.visible: hovered
-                ToolTip.text: win.running ? "Pause (Espace)"
-                            : win.phase === "done" ? "Recommencer (Espace)" : "Démarrer (Espace)"
-                background: Rectangle {
-                    radius: width / 2
-                    color: playBtn.down ? Qt.darker(win.phaseColor, 1.25)
-                         : playBtn.hovered ? Qt.lighter(win.phaseColor, 1.1) : win.phaseColor
-                    Behavior on color { ColorAnimation { duration: 200 } }
-                }
-                contentItem: Item {
-                    // Triangle (lecture)
                     Shape {
                         anchors.fill: parent
-                        visible: !win.running
                         preferredRendererType: Shape.CurveRenderer
                         ShapePath {
-                            strokeColor: "transparent"; fillColor: theme.bg
-                            startX: 33; startY: 26
-                            PathLine { x: 56; y: 40 }
-                            PathLine { x: 33; y: 54 }
-                            PathLine { x: 33; y: 26 }
+                            strokeColor: theme.track
+                            strokeWidth: totalRing.stroke
+                            fillColor: "transparent"
+                            PathAngleArc {
+                                centerX: totalRing.width / 2; centerY: totalRing.height / 2
+                                radiusX: totalRing.radius; radiusY: totalRing.radius
+                                startAngle: 0; sweepAngle: 360
+                            }
+                        }
+                        ShapePath {
+                            strokeColor: theme.text
+                            strokeWidth: totalRing.stroke
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: totalRing.width / 2; centerY: totalRing.height / 2
+                                radiusX: totalRing.radius; radiusY: totalRing.radius
+                                startAngle: -90
+                                sweepAngle: 360 * totalRing.fraction
+                            }
                         }
                     }
-                    // Deux barres (pause)
-                    Row {
+
+                    ColumnLayout {
                         anchors.centerIn: parent
-                        visible: win.running
-                        spacing: 8
-                        Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
-                        Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
-                    }
-                }
-            }
-
-            RoundButton {
-                id: nextBtn
-                implicitWidth: 56; implicitHeight: 56
-                enabled: win.phase === "run"
-                focusPolicy: Qt.NoFocus
-                onClicked: win.skip()
-                ToolTip.visible: hovered
-                ToolTip.text: "Étape suivante (N)"
-                background: Rectangle {
-                    radius: width / 2
-                    color: nextBtn.down ? Qt.lighter(theme.surface, 1.4)
-                         : nextBtn.hovered ? Qt.lighter(theme.surface, 1.2) : theme.surface
-                }
-                // Triangle et barre (passer à la suite)
-                contentItem: Shape {
-                    opacity: nextBtn.enabled ? 1 : 0.35
-                    preferredRendererType: Shape.CurveRenderer
-                    ShapePath {
-                        strokeColor: "transparent"; fillColor: theme.text
-                        startX: 21; startY: 19
-                        PathLine { x: 33; y: 28 }
-                        PathLine { x: 21; y: 37 }
-                        PathLine { x: 21; y: 19 }
-                    }
-                    ShapePath {
-                        strokeColor: theme.text; strokeWidth: 3
-                        capStyle: ShapePath.RoundCap
-                        startX: 36; startY: 20
-                        PathLine { x: 36; y: 36 }
-                    }
-                }
-            }
-        }
-
-        // ---- Blocs et étapes : lignes simples, un clic ouvre l'édition ----
-        Flickable {
-            id: blocksView
-            Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(contentHeight, win.height * 0.42)
-            contentHeight: blocksCol.implicitHeight
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            interactive: contentHeight > height
-            ScrollBar.vertical: ScrollBar { policy: blocksView.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-
-            ColumnLayout {
-                id: blocksCol
-                width: blocksView.width
-                spacing: 14
-
-                Repeater {
-                    model: blockModel
-
-                    delegate: ColumnLayout {
-                        id: blockItem
-                        required property int index
-                        required property string name
-                        required property int rounds
-                        required property var steps
-                        Layout.fillWidth: true
                         spacing: 0
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: win.fmt(win.elapsedMs)
+                            color: theme.text
+                            font.pixelSize: Math.max(12, totalRing.width * 0.2)
+                            font.features: { "tnum": 1 }
+                        }
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: win.totalMs < 0 ? "sans fin" : "sur " + win.fmt(win.totalMs)
+                            color: theme.muted
+                            font.pixelSize: Math.max(9, totalRing.width * 0.11)
+                            font.features: { "tnum": 1 }
+                        }
+                    }
 
-                        // En-tête du bloc : nom et nombre de répétitions.
-                        // Clic : édition du bloc.
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 36
-                            radius: 6
-                            color: headMouse.containsMouse ? theme.hover : "transparent"
-                            MouseArea {
-                                id: headMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: blockEditor.openEdit(blockItem.index)
-                            }
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
-                                Label {
-                                    text: blockItem.name !== "" ? blockItem.name : "Bloc " + (blockItem.index + 1)
-                                    color: win.phase === "run" && win.block === blockItem.index ? theme.text : theme.muted
-                                    font.pixelSize: 13
-                                    font.weight: Font.DemiBold
-                                    font.capitalization: Font.AllUppercase
-                                    font.letterSpacing: 1
-                                    elide: Text.ElideRight
-                                    Layout.fillWidth: true
-                                }
-                                Label {
-                                    text: "× " + win.roundsLabel(blockItem.rounds)
-                                    color: theme.text
-                                    font.pixelSize: 15
-                                    font.weight: Font.DemiBold
-                                    font.features: { "tnum": 1 }
-                                }
+                    ToolTip.visible: totalHover.hovered
+                    ToolTip.text: "Temps écoulé de la séance, sur le temps total"
+                    ToolTip.delay: 600
+                    HoverHandler { id: totalHover }
+                }
+            }
+
+            // Boutons
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 16
+
+                RoundButton {
+                    id: resetBtn
+                    implicitWidth: 56; implicitHeight: 56
+                    enabled: win.phase !== "idle"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: win.reset()
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Remettre à zéro (R)"
+                    background: Rectangle {
+                        radius: width / 2
+                        color: resetBtn.down ? Qt.lighter(theme.surface, 1.4)
+                             : resetBtn.hovered ? Qt.lighter(theme.surface, 1.2) : theme.surface
+                    }
+                    contentItem: Shape {
+                        opacity: resetBtn.enabled ? 1 : 0.35
+                        preferredRendererType: Shape.CurveRenderer
+                        // Flèche circulaire
+                        ShapePath {
+                            strokeColor: theme.text; strokeWidth: 2.5
+                            fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: 28; centerY: 28; radiusX: 10; radiusY: 10
+                                startAngle: -60; sweepAngle: 300
                             }
                         }
-
-                        ListView {
-                            id: stepList
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: contentHeight
-                            interactive: false
-                            model: blockItem.steps
-                            moveDisplaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
-                            displaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
-                            delegate: StepRow {
-                                blockIndex: blockItem.index
-                                stepModel: blockItem.steps
-                                list: stepList
-                            }
-                        }
-
-                        FlatButton {
-                            Layout.topMargin: 2
-                            text: "+  Ajouter une étape"
-                            tint: theme.muted
-                            enabled: !win.sessionActive
-                            onClicked: editor.openNew(blockItem.index)
+                        ShapePath {
+                            strokeColor: "transparent"; fillColor: theme.text
+                            startX: 33; startY: 14
+                            PathLine { x: 39; y: 20 }
+                            PathLine { x: 31; y: 22 }
+                            PathLine { x: 33; y: 14 }
                         }
                     }
                 }
 
-                FlatButton {
-                    text: "+  Ajouter un bloc"
-                    enabled: !win.sessionActive
-                    onClicked: blockEditor.openNew()
+                RoundButton {
+                    id: playBtn
+                    implicitWidth: 80; implicitHeight: 80
+                    focusPolicy: Qt.NoFocus
+                    onClicked: win.toggle()
+                    ToolTip.visible: hovered
+                    ToolTip.text: win.running ? "Pause (Espace)"
+                                : win.phase === "done" ? "Recommencer (Espace)" : "Démarrer (Espace)"
+                    background: Rectangle {
+                        radius: width / 2
+                        color: playBtn.down ? Qt.darker(win.phaseColor, 1.25)
+                             : playBtn.hovered ? Qt.lighter(win.phaseColor, 1.1) : win.phaseColor
+                        Behavior on color { ColorAnimation { duration: 200 } }
+                    }
+                    contentItem: Item {
+                        // Triangle (lecture)
+                        Shape {
+                            anchors.fill: parent
+                            visible: !win.running
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath {
+                                strokeColor: "transparent"; fillColor: theme.bg
+                                startX: 33; startY: 26
+                                PathLine { x: 56; y: 40 }
+                                PathLine { x: 33; y: 54 }
+                                PathLine { x: 33; y: 26 }
+                            }
+                        }
+                        // Deux barres (pause)
+                        Row {
+                            anchors.centerIn: parent
+                            visible: win.running
+                            spacing: 8
+                            Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
+                            Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
+                        }
+                    }
+                }
+
+                RoundButton {
+                    id: nextBtn
+                    implicitWidth: 56; implicitHeight: 56
+                    enabled: win.phase === "run"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: win.skip()
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Étape suivante (N)"
+                    background: Rectangle {
+                        radius: width / 2
+                        color: nextBtn.down ? Qt.lighter(theme.surface, 1.4)
+                             : nextBtn.hovered ? Qt.lighter(theme.surface, 1.2) : theme.surface
+                    }
+                    // Triangle et barre (passer à la suite)
+                    contentItem: Shape {
+                        opacity: nextBtn.enabled ? 1 : 0.35
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: "transparent"; fillColor: theme.text
+                            startX: 21; startY: 19
+                            PathLine { x: 33; y: 28 }
+                            PathLine { x: 21; y: 37 }
+                            PathLine { x: 21; y: 19 }
+                        }
+                        ShapePath {
+                            strokeColor: theme.text; strokeWidth: 3
+                            capStyle: ShapePath.RoundCap
+                            startX: 36; startY: 20
+                            PathLine { x: 36; y: 36 }
+                        }
+                    }
                 }
             }
+
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 40
-            visible: win.voiceAvailable
-            spacing: 10
-            Label {
-                text: "Annonce vocale"
-                color: theme.text
-                font.pixelSize: 15
+        // ---- Blocs et réglages --------------------------------------------
+        ColumnLayout {
+            Layout.fillWidth: !win.wide
+            Layout.fillHeight: win.wide
+            Layout.preferredWidth: win.wide ? Math.min(480, win.width * 0.45) : -1
+            Layout.alignment: Qt.AlignTop
+            spacing: 12
+
+            // ---- Blocs et étapes : lignes simples, un clic ouvre l'édition ----
+            Flickable {
+                id: blocksView
                 Layout.fillWidth: true
-            }
-            Switch {
-                id: voiceSwitch
-                checked: settings.voice
-                focusPolicy: Qt.NoFocus
-                indicator: Rectangle {
-                    implicitWidth: 44; implicitHeight: 24
-                    x: voiceSwitch.width - width - voiceSwitch.rightPadding
-                    y: (voiceSwitch.height - height) / 2
-                    radius: height / 2
-                    color: voiceSwitch.checked ? theme.work : theme.track
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                    Rectangle {
-                        width: 18; height: 18; radius: 9
-                        y: 3
-                        x: voiceSwitch.checked ? parent.width - width - 3 : 3
-                        color: voiceSwitch.checked ? theme.bg : theme.text
-                        Behavior on x { NumberAnimation { duration: 120 } }
+                Layout.preferredHeight: win.wide ? -1 : Math.min(contentHeight, win.height * 0.42)
+                Layout.fillHeight: win.wide
+                contentHeight: blocksCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: contentHeight > height
+                ScrollBar.vertical: ScrollBar { policy: blocksView.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+
+                ColumnLayout {
+                    id: blocksCol
+                    width: blocksView.width
+                    spacing: 14
+
+                    Repeater {
+                        model: blockModel
+
+                        delegate: ColumnLayout {
+                            id: blockItem
+                            required property int index
+                            required property string name
+                            required property int rounds
+                            required property var steps
+                            Layout.fillWidth: true
+                            spacing: 0
+
+                            // En-tête du bloc : nom et nombre de répétitions.
+                            // Clic : édition du bloc.
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 36
+                                radius: 6
+                                color: headMouse.containsMouse ? theme.hover : "transparent"
+                                MouseArea {
+                                    id: headMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: blockEditor.openEdit(blockItem.index)
+                                }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    Label {
+                                        text: blockItem.name !== "" ? blockItem.name : "Bloc " + (blockItem.index + 1)
+                                        color: win.phase === "run" && win.block === blockItem.index ? theme.text : theme.muted
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                        font.capitalization: Font.AllUppercase
+                                        font.letterSpacing: 1
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                    Label {
+                                        text: "× " + win.roundsLabel(blockItem.rounds)
+                                        color: theme.text
+                                        font.pixelSize: 15
+                                        font.weight: Font.DemiBold
+                                        font.features: { "tnum": 1 }
+                                    }
+                                }
+                            }
+
+                            ListView {
+                                id: stepList
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: contentHeight
+                                interactive: false
+                                model: blockItem.steps
+                                moveDisplaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
+                                displaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
+                                delegate: StepRow {
+                                    blockIndex: blockItem.index
+                                    stepModel: blockItem.steps
+                                    list: stepList
+                                }
+                            }
+
+                            FlatButton {
+                                Layout.topMargin: 2
+                                text: "+  Ajouter une étape"
+                                tint: theme.muted
+                                enabled: !win.sessionActive
+                                onClicked: editor.openNew(blockItem.index)
+                            }
+                        }
+                    }
+
+                    FlatButton {
+                        text: "+  Ajouter un bloc"
+                        enabled: !win.sessionActive
+                        onClicked: blockEditor.openNew()
                     }
                 }
-                onToggled: {
-                    settings.voice = checked
-                    if (!checked) win.stopVoice()
-                    voicePrepare.restart()
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 40
+                visible: win.voiceAvailable
+                spacing: 10
+                Label {
+                    text: "Annonce vocale"
+                    color: theme.text
+                    font.pixelSize: 15
+                    Layout.fillWidth: true
+                }
+                Switch {
+                    id: voiceSwitch
+                    checked: settings.voice
+                    focusPolicy: Qt.NoFocus
+                    indicator: Rectangle {
+                        implicitWidth: 44; implicitHeight: 24
+                        x: voiceSwitch.width - width - voiceSwitch.rightPadding
+                        y: (voiceSwitch.height - height) / 2
+                        radius: height / 2
+                        color: voiceSwitch.checked ? theme.work : theme.track
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Rectangle {
+                            width: 18; height: 18; radius: 9
+                            y: 3
+                            x: voiceSwitch.checked ? parent.width - width - 3 : 3
+                            color: voiceSwitch.checked ? theme.bg : theme.text
+                            Behavior on x { NumberAnimation { duration: 120 } }
+                        }
+                    }
+                    onToggled: {
+                        settings.voice = checked
+                        if (!checked) win.stopVoice()
+                        voicePrepare.restart()
+                    }
                 }
             }
         }
