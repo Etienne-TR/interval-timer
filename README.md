@@ -18,7 +18,7 @@ début de chaque phase.
 - Annonce vocale hors ligne (Piper, voix française « siwis ») : la
   répétition, puis le libellé et la durée de chaque étape. Les phrases sont
   synthétisées à l'avance et gardées dans `~/.cache/interval-timer/voice`.
-- Lecture / pause et remise à zéro (raccourcis : `Espace`, `R`, `Ctrl+Q`).
+- Lecture / pause et remise à zéro (raccourcis : `Espace`, `R`, `Ctrl+Q`), étape suivante (`N` ou `→`).
 - Durées réglables de 0:00 à 60:00 (par pas de 5 s, ou saisie `m:ss`),
   gardées dans `~/.config/interval-timer.ini` (les anciens réglages sont
   repris dans un bloc « Circuit » au premier lancement).

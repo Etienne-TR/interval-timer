@@ -345,6 +345,15 @@ ApplicationWindow {
         running = true
     }
 
+    // Passe à l'étape suivante (en marche comme en pause). L'étape sautée
+    // compte entière dans le temps écoulé, qui suit la position dans la
+    // séance.
+    function skip() {
+        if (phase !== "run")
+            return
+        advance(Date.now())
+    }
+
     function reset() {
         running = false
         phase = "idle"
@@ -499,10 +508,12 @@ ApplicationWindow {
         return multiBlock && name !== "" ? name + " · " + rep : rep
     }
 
-    // Raccourcis : Espace = lecture / pause, R = remise à zéro (sans effet
+    // Raccourcis : Espace = lecture / pause, R = remise à zéro, N ou → =
+    // étape suivante (sans effet
     // pendant la saisie dans un champ ou une fenêtre d'édition).
     Shortcut { sequence: "Space"; enabled: !editor.opened && !blockEditor.opened; onActivated: win.toggle() }
     Shortcut { sequence: "R"; enabled: !editor.opened && !blockEditor.opened; onActivated: win.reset() }
+    Shortcut { sequences: ["N", "Right"]; enabled: !editor.opened && !blockEditor.opened; onActivated: win.skip() }
     Shortcut { sequence: StandardKey.Quit; onActivated: Qt.quit() }
 
     // Un clic hors des champs leur retire le focus (Espace redevient Lecture).
@@ -670,8 +681,38 @@ ApplicationWindow {
                 }
             }
 
-            // Pendant symétrique du bouton de remise à zéro, pour centrer Lecture.
-            Item { implicitWidth: 56; implicitHeight: 56 }
+            RoundButton {
+                id: nextBtn
+                implicitWidth: 56; implicitHeight: 56
+                enabled: win.phase === "run"
+                focusPolicy: Qt.NoFocus
+                onClicked: win.skip()
+                ToolTip.visible: hovered
+                ToolTip.text: "Étape suivante (N)"
+                background: Rectangle {
+                    radius: width / 2
+                    color: nextBtn.down ? Qt.lighter(theme.surface, 1.4)
+                         : nextBtn.hovered ? Qt.lighter(theme.surface, 1.2) : theme.surface
+                }
+                // Triangle et barre (passer à la suite)
+                contentItem: Shape {
+                    opacity: nextBtn.enabled ? 1 : 0.35
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: "transparent"; fillColor: theme.text
+                        startX: 21; startY: 19
+                        PathLine { x: 33; y: 28 }
+                        PathLine { x: 21; y: 37 }
+                        PathLine { x: 21; y: 19 }
+                    }
+                    ShapePath {
+                        strokeColor: theme.text; strokeWidth: 3
+                        capStyle: ShapePath.RoundCap
+                        startX: 36; startY: 20
+                        PathLine { x: 36; y: 36 }
+                    }
+                }
+            }
         }
 
         // ---- Temps écoulé et temps total de la séance --------------------
