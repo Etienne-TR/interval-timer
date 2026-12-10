@@ -632,10 +632,11 @@ ApplicationWindow {
                     }
                 }
 
-                // Bips et voix : deux pictos en haut à droite du minuteur
+                // Bips et voix : deux pictos en haut, alignés à droite sur le
+                // petit anneau
                 Row {
-                    anchors.top: parent.top
-                    anchors.right: parent.right
+                    x: totalRing.x + totalRing.width - width
+                    y: Math.max(0, dial.cy - dial.size / 2)
                     spacing: 6
                     z: 2
 
