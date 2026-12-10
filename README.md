@@ -41,12 +41,18 @@ home.packages = [ inputs.interval-timer.packages.${pkgs.stdenv.hostPlatform.syst
 Depuis le dépôt local :
 
 ```bash
-nix run .#dev
+./dev.sh
 ```
 
 L'interface est chargée depuis `qml/` et la fenêtre se recharge à chaque
 enregistrement d'un fichier `.qml` (l'état du minuteur repart de zéro). Les
-modifications de `src/main.cpp`, de `package.nix` ou des sons demandent de
-relancer la commande.
+modifications de `src/`, `CMakeLists.txt`, `package.nix` ou `flake.nix`
+déclenchent une reconstruction puis une relance de l'app (si elle échoue,
+l'app actuelle continue). Fermer la fenêtre arrête tout.
+
+Lancé sans terminal (depuis un lanceur `.desktop` qui pointe sur `dev.sh`),
+la sortie va dans `~/.local/state/interval-timer/dev.log`.
+
+`nix run .#dev` donne seulement le rechargement du QML, sans reconstruction.
 
 Licence MIT.
