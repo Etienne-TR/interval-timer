@@ -16,6 +16,8 @@
 #include <QTimer>
 #include <QUrl>
 
+#include "voice.h"
+
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
@@ -30,6 +32,8 @@ int main(int argc, char *argv[])
 
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("soundDir", QUrl::fromLocalFile(installDir).toString());
+    Voice voice;
+    engine.rootContext()->setContextProperty("voice", &voice);
     const QUrl mainUrl = QUrl::fromLocalFile(qmlDir + "/main.qml");
 
     if (!dev) {

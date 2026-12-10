@@ -4,14 +4,18 @@ Petit minuteur d'intervalles en QML (Qt 6) : alterne un temps de travail et un
 temps de récupération, avec un anneau de progression et un signal sonore au
 début de chaque phase.
 
-- Une répétition est une liste d'étapes modifiable : libellé, type
-  (préparation, travail, transition, récupération), durée. Ajout,
-  suppression, et réordonnancement par glisser-déposer (poignée à gauche).
+- Une répétition est une liste d'étapes : un clic sur une ligne ouvre son
+  édition (libellé, type : préparation, travail, transition, récupération,
+  durée), « Ajouter une étape » en crée une, la poignée à gauche permet de
+  les réordonner par glisser-déposer.
 - La couleur et le son dépendent du type. La préparation n'est jouée qu'à la
   première répétition ; la dernière répétition s'arrête sur son dernier temps
   de travail. Une étape à 0:00 est sautée.
 - Nombre de répétitions à part (0 = sans fin), compteur des répétitions
   faites, et signal de fin de séance.
+- Annonce vocale hors ligne (Piper, voix française « siwis ») : la
+  répétition, puis le libellé et la durée de chaque étape. Les phrases sont
+  synthétisées à l'avance et gardées dans `~/.cache/interval-timer/voice`.
 - Lecture / pause et remise à zéro (raccourcis : `Espace`, `R`, `Ctrl+Q`).
 - Durées réglables de 0:00 à 60:00 (par pas de 5 s, ou saisie `m:ss`),
   gardées dans `~/.config/interval-timer.ini` (les anciens réglages fixes

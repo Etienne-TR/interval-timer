@@ -4,10 +4,33 @@
   cmake,
   qt6,
   sox,
+  fetchurl,
+  linkFarm,
+  piper-tts,
   makeDesktopItem,
   copyDesktopItems,
 }:
 
+let
+  # Voix française de Piper (rhasspy/piper-voices, « siwis », qualité
+  # medium). Piper attend la configuration à côté du modèle (.onnx.json).
+  voice = linkFarm "piper-voice-fr_FR-siwis-medium" [
+    {
+      name = "fr_FR-siwis-medium.onnx";
+      path = fetchurl {
+        url = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx";
+        hash = "sha256-ZB0asJfaK4ESjAdoEO2wUrOF3syL4zgYFIAqZKc7r5k=";
+      };
+    }
+    {
+      name = "fr_FR-siwis-medium.onnx.json";
+      path = fetchurl {
+        url = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json";
+        hash = "sha256-OUeZFsLbGStayXZNrd0MdE2D4COtiQxpdsBjOuTfiVk=";
+      };
+    }
+  ];
+in
 stdenv.mkDerivation {
   pname = "interval-timer";
   version = "0.1.0";
@@ -37,6 +60,12 @@ stdenv.mkDerivation {
     qt6.qtmultimedia
     qt6.qtwayland
     qt6.qtsvg
+  ];
+
+  # Annonces vocales : piper et la voix, trouvés par le lanceur (src/voice.cpp).
+  qtWrapperArgs = [
+    "--set-default INTERVAL_TIMER_PIPER ${lib.getExe piper-tts}"
+    "--set-default INTERVAL_TIMER_VOICE ${voice}/fr_FR-siwis-medium.onnx"
   ];
 
   # Les signaux sonores sont synthétisés ici (dans le dossier de
