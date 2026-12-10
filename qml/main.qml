@@ -496,7 +496,8 @@ ApplicationWindow {
     function roundsLabel(n) { return n === 0 ? "∞" : String(n) }
 
     function centerLabel() {
-        if (phase === "idle") return phaseMs > 0 ? "Prêt" : "Aucune étape"
+        // Avant le départ : l'étape qui démarrera (en gris).
+        if (phase === "idle") return phaseMs > 0 ? curLabel : "Aucune étape"
         if (phase === "done") return "Terminé"
         return curLabel
     }
