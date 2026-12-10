@@ -552,25 +552,49 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 180
-                // Hauteur utile pour la largeur disponible : au-delà, l'espace
-                // va aux espaceurs.
-                Layout.maximumHeight: idealHeight
-                readonly property real sizeForWidth:
-                    (width - 2 * 0.7071 * gap) / (2 * (0.7071 * (0.5 + k / 2) + k / 2))
-                readonly property real idealHeight:
-                    Math.max(180, sizeForWidth * (0.5 + 0.7071 * (0.5 + k / 2) + k / 2) + 0.7071 * gap)
+                Layout.maximumHeight: geom(sizeForWidth).bottom
 
-                // Petit anneau : diamètre 0,36 × le grand, posé en diagonale à
-                // `gap` du grand. d = décalage (en x comme en y) entre les centres.
+                // Grand anneau en haut ; petit anneau (diamètre 0,36 × le
+                // grand) posé en diagonale en bas à droite, à `gap` du grand ;
+                // boutons juste sous le grand anneau, descendus seulement si
+                // Lecture ou Suivant toucheraient le petit anneau.
                 readonly property real gap: 10
                 readonly property real k: 0.36
-                readonly property real size: Math.max(0, Math.min(
-                    (width - 2 * 0.7071 * gap) / (2 * (0.7071 * (0.5 + k / 2) + k / 2)),
-                    (height - 0.7071 * gap) / (0.5 + 0.7071 * (0.5 + k / 2) + k / 2)))
+                readonly property real sizeForWidth:
+                    (width - 2 * 0.7071 * gap) / (2 * (0.7071 * (0.5 + k / 2) + k / 2))
+
+                // Pour un grand anneau de diamètre s : haut des boutons et bas
+                // de l'ensemble (origine : haut du grand anneau).
+                function geom(s) {
+                    const r = s * k / 2
+                    const d = 0.7071 * (s / 2 + r + gap)
+                    const sy = s / 2 + d                 // centre du petit anneau
+                    // Bouton de rayon rad, centré à dx du centre : haut de la
+                    // rangée de boutons (80 px) pour rester à 8 px du petit anneau.
+                    const clear = (dx, rad) => {
+                        const R = rad + r + 8, ddx = dx - d
+                        return Math.abs(ddx) >= R ? 0 : sy + Math.sqrt(R * R - ddx * ddx) - 40
+                    }
+                    const top = Math.max(s + 14, clear(84, 28), clear(0, 40))
+                    return { top: top, bottom: Math.max(top + 80, sy + r) }
+                }
+
+                // Diamètre : celui permis par la largeur, réduit si la hauteur
+                // manque (quelques passes, la géométrie étant presque linéaire).
+                readonly property real size: {
+                    let sz = Math.max(0, sizeForWidth)
+                    for (let i = 0; i < 4 && sz > 0; i++) {
+                        const bottom = geom(sz).bottom
+                        if (bottom <= height + 0.5) break
+                        sz *= height / bottom
+                    }
+                    return sz
+                }
                 readonly property real small: size * k
                 readonly property real d: 0.7071 * (size / 2 + small / 2 + gap)
                 readonly property real cx: width / 2
-                readonly property real cy: (height - (size / 2 + d + small / 2)) / 2 + size / 2
+                readonly property real cy: size / 2
+                readonly property real buttonsTop: geom(size).top
                 readonly property real stroke: Math.max(10, size * 0.07)
                 readonly property real radius: (size - stroke) / 2
 
@@ -801,116 +825,117 @@ ApplicationWindow {
                     ToolTip.delay: 600
                     HoverHandler { id: totalHover }
                 }
-            }
 
-            // Boutons
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 16
+                // Boutons
+                RowLayout {
+                    x: dial.cx - width / 2
+                    y: dial.buttonsTop
+                    spacing: 16
 
-                RoundButton {
-                    id: resetBtn
-                    implicitWidth: 56; implicitHeight: 56
-                    enabled: win.phase !== "idle"
-                    focusPolicy: Qt.NoFocus
-                    onClicked: win.reset()
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Remettre à zéro (R)"
-                    background: Rectangle {
-                        radius: width / 2
-                        color: resetBtn.down ? Qt.lighter(theme.surface, 1.4)
-                             : resetBtn.hovered ? Qt.lighter(theme.surface, 1.2) : theme.surface
-                    }
-                    contentItem: Shape {
-                        opacity: resetBtn.enabled ? 1 : 0.35
-                        preferredRendererType: Shape.CurveRenderer
-                        // Flèche circulaire
-                        ShapePath {
-                            strokeColor: theme.text; strokeWidth: 2.5
-                            fillColor: "transparent"; capStyle: ShapePath.RoundCap
-                            PathAngleArc {
-                                centerX: 28; centerY: 28; radiusX: 10; radiusY: 10
-                                startAngle: -60; sweepAngle: 300
+                    RoundButton {
+                        id: resetBtn
+                        implicitWidth: 56; implicitHeight: 56
+                        enabled: win.phase !== "idle"
+                        focusPolicy: Qt.NoFocus
+                        onClicked: win.reset()
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Remettre à zéro (R)"
+                        background: Rectangle {
+                            radius: width / 2
+                            color: resetBtn.down ? Qt.lighter(theme.surface, 1.4)
+                                 : resetBtn.hovered ? Qt.lighter(theme.surface, 1.2) : theme.surface
+                        }
+                        contentItem: Shape {
+                            opacity: resetBtn.enabled ? 1 : 0.35
+                            preferredRendererType: Shape.CurveRenderer
+                            // Flèche circulaire
+                            ShapePath {
+                                strokeColor: theme.text; strokeWidth: 2.5
+                                fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                PathAngleArc {
+                                    centerX: 28; centerY: 28; radiusX: 10; radiusY: 10
+                                    startAngle: -60; sweepAngle: 300
+                                }
+                            }
+                            ShapePath {
+                                strokeColor: "transparent"; fillColor: theme.text
+                                startX: 33; startY: 14
+                                PathLine { x: 39; y: 20 }
+                                PathLine { x: 31; y: 22 }
+                                PathLine { x: 33; y: 14 }
                             }
                         }
-                        ShapePath {
-                            strokeColor: "transparent"; fillColor: theme.text
-                            startX: 33; startY: 14
-                            PathLine { x: 39; y: 20 }
-                            PathLine { x: 31; y: 22 }
-                            PathLine { x: 33; y: 14 }
+                    }
+
+                    RoundButton {
+                        id: playBtn
+                        implicitWidth: 80; implicitHeight: 80
+                        focusPolicy: Qt.NoFocus
+                        onClicked: win.toggle()
+                        ToolTip.visible: hovered
+                        ToolTip.text: win.running ? "Pause (Espace)"
+                                    : win.phase === "done" ? "Recommencer (Espace)" : "Démarrer (Espace)"
+                        background: Rectangle {
+                            radius: width / 2
+                            color: playBtn.down ? Qt.darker(win.phaseColor, 1.25)
+                                 : playBtn.hovered ? Qt.lighter(win.phaseColor, 1.1) : win.phaseColor
+                            Behavior on color { ColorAnimation { duration: 200 } }
+                        }
+                        contentItem: Item {
+                            // Triangle (lecture)
+                            Shape {
+                                anchors.fill: parent
+                                visible: !win.running
+                                preferredRendererType: Shape.CurveRenderer
+                                ShapePath {
+                                    strokeColor: "transparent"; fillColor: theme.bg
+                                    startX: 33; startY: 26
+                                    PathLine { x: 56; y: 40 }
+                                    PathLine { x: 33; y: 54 }
+                                    PathLine { x: 33; y: 26 }
+                                }
+                            }
+                            // Deux barres (pause)
+                            Row {
+                                anchors.centerIn: parent
+                                visible: win.running
+                                spacing: 8
+                                Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
+                                Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
+                            }
                         }
                     }
-                }
 
-                RoundButton {
-                    id: playBtn
-                    implicitWidth: 80; implicitHeight: 80
-                    focusPolicy: Qt.NoFocus
-                    onClicked: win.toggle()
-                    ToolTip.visible: hovered
-                    ToolTip.text: win.running ? "Pause (Espace)"
-                                : win.phase === "done" ? "Recommencer (Espace)" : "Démarrer (Espace)"
-                    background: Rectangle {
-                        radius: width / 2
-                        color: playBtn.down ? Qt.darker(win.phaseColor, 1.25)
-                             : playBtn.hovered ? Qt.lighter(win.phaseColor, 1.1) : win.phaseColor
-                        Behavior on color { ColorAnimation { duration: 200 } }
-                    }
-                    contentItem: Item {
-                        // Triangle (lecture)
-                        Shape {
-                            anchors.fill: parent
-                            visible: !win.running
+                    RoundButton {
+                        id: nextBtn
+                        implicitWidth: 56; implicitHeight: 56
+                        enabled: win.phase === "run"
+                        focusPolicy: Qt.NoFocus
+                        onClicked: win.skip()
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Étape suivante (N)"
+                        background: Rectangle {
+                            radius: width / 2
+                            color: nextBtn.down ? Qt.lighter(theme.surface, 1.4)
+                                 : nextBtn.hovered ? Qt.lighter(theme.surface, 1.2) : theme.surface
+                        }
+                        // Triangle et barre (passer à la suite)
+                        contentItem: Shape {
+                            opacity: nextBtn.enabled ? 1 : 0.35
                             preferredRendererType: Shape.CurveRenderer
                             ShapePath {
-                                strokeColor: "transparent"; fillColor: theme.bg
-                                startX: 33; startY: 26
-                                PathLine { x: 56; y: 40 }
-                                PathLine { x: 33; y: 54 }
-                                PathLine { x: 33; y: 26 }
+                                strokeColor: "transparent"; fillColor: theme.text
+                                startX: 21; startY: 19
+                                PathLine { x: 33; y: 28 }
+                                PathLine { x: 21; y: 37 }
+                                PathLine { x: 21; y: 19 }
                             }
-                        }
-                        // Deux barres (pause)
-                        Row {
-                            anchors.centerIn: parent
-                            visible: win.running
-                            spacing: 8
-                            Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
-                            Rectangle { width: 7; height: 26; radius: 2; color: theme.bg }
-                        }
-                    }
-                }
-
-                RoundButton {
-                    id: nextBtn
-                    implicitWidth: 56; implicitHeight: 56
-                    enabled: win.phase === "run"
-                    focusPolicy: Qt.NoFocus
-                    onClicked: win.skip()
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Étape suivante (N)"
-                    background: Rectangle {
-                        radius: width / 2
-                        color: nextBtn.down ? Qt.lighter(theme.surface, 1.4)
-                             : nextBtn.hovered ? Qt.lighter(theme.surface, 1.2) : theme.surface
-                    }
-                    // Triangle et barre (passer à la suite)
-                    contentItem: Shape {
-                        opacity: nextBtn.enabled ? 1 : 0.35
-                        preferredRendererType: Shape.CurveRenderer
-                        ShapePath {
-                            strokeColor: "transparent"; fillColor: theme.text
-                            startX: 21; startY: 19
-                            PathLine { x: 33; y: 28 }
-                            PathLine { x: 21; y: 37 }
-                            PathLine { x: 21; y: 19 }
-                        }
-                        ShapePath {
-                            strokeColor: theme.text; strokeWidth: 3
-                            capStyle: ShapePath.RoundCap
-                            startX: 36; startY: 20
-                            PathLine { x: 36; y: 36 }
+                            ShapePath {
+                                strokeColor: theme.text; strokeWidth: 3
+                                capStyle: ShapePath.RoundCap
+                                startX: 36; startY: 20
+                                PathLine { x: 36; y: 36 }
+                            }
                         }
                     }
                 }
