@@ -4,7 +4,8 @@ Petit minuteur d'intervalles en QML (Qt 6) : alterne un temps de travail et un
 temps de récupération, avec un anneau de progression et un signal sonore au
 début de chaque phase.
 
-- Délai de préparation joué une fois, puis N répétitions travail /
+- Délai de préparation joué une fois, puis N répétitions travail (un ou
+  deux temps à la suite, avec une transition optionnelle après chacun) /
   récupération (0 = sans fin), et un signal de fin de séance.
 - Lecture / pause et remise à zéro (raccourcis : `Espace`, `R`, `Ctrl+Q`).
 - Durées réglables de 0:05 à 60:00 (par pas de 5 s, ou saisie `m:ss`),

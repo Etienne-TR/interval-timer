@@ -42,6 +42,7 @@ stdenv.mkDerivation {
   # Les signaux sonores sont synthétisés ici (dans le dossier de
   # construction, où CMake les installe) : pas de binaire dans le dépôt.
   #  - travail : deux bips aigus et brefs ;
+  #  - transition : un bip bref, de hauteur moyenne ;
   #  - récupération : un bip plus grave et plus long ;
   #  - fin de séance : trois notes montantes.
   postConfigure = ''
@@ -49,6 +50,7 @@ stdenv.mkDerivation {
     beep b1.wav 0.12 1046
     sox -q -n -r 48000 -b 16 -c 1 gap.wav trim 0 0.08
     sox -q b1.wav gap.wav b1.wav work.wav
+    beep trans.wav 0.10 784
     beep rest.wav 0.45 659
     beep n1.wav 0.14 784
     beep n2.wav 0.14 988

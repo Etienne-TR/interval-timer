@@ -8,9 +8,9 @@ import QtCore
 ApplicationWindow {
     id: win
     width: 380
-    height: 640
+    height: 720
     minimumWidth: 320
-    minimumHeight: 560
+    minimumHeight: 640
     visible: true
     title: "Minuteur fractionné"
     color: theme.bg
@@ -24,6 +24,8 @@ ApplicationWindow {
         readonly property color muted: "#9aa0a6"
         readonly property color prep: "#fbbf24"
         readonly property color work: "#4ade80"
+        readonly property color work2: "#2dd4bf"
+        readonly property color trans: "#c084fc"
         readonly property color rest: "#60a5fa"
     }
 
@@ -33,24 +35,31 @@ ApplicationWindow {
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/interval-timer.ini"
         property int prepSeconds: 20   // délai avant la première répétition (0 = aucun)
         property int workSeconds: 50
+        property int work2Seconds: 0   // 2e temps de travail, à la suite du 1er (0 = aucun)
+        property int transSeconds: 0   // transition après chaque temps de travail (0 = aucune)
         property int restSeconds: 90
         property int rounds: 4         // nombre de répétitions (0 = sans fin)
     }
 
     // ---- État ------------------------------------------------------------
     // phase : "idle" (prêt), "prep" (délai de départ, joué une seule fois),
-    // "work", "rest" ou "done" (toutes les répétitions faites).
-    // Enchaînement : prep → work → rest → work → … → work → done
-    // (pas de récupération après la dernière répétition).
+    // "work", "work2", "trans" (transition), "rest" ou "done" (toutes les
+    // répétitions faites).
+    // Une répétition : work → [trans] → [work2 → [trans]] ; les phases entre
+    // crochets sont sautées si leur durée est 0. Enchaînement complet :
+    // prep → répétition → rest → répétition → … → répétition → done
+    // (ni transition ni récupération après le dernier temps de travail).
     property string phase: "idle"
     property bool running: false
     property int cycle: 0
+    property int step: 0                     // position dans la répétition en cours
     property real phaseMs: firstDuration()   // durée de la phase en cours
     property real remainingMs: phaseMs       // temps restant
     property real endTime: 0                 // horodatage de fin (si running)
 
     function colorOf(p) {
-        return p === "prep" ? theme.prep : p === "rest" ? theme.rest : theme.work
+        return ({ prep: theme.prep, work: theme.work, work2: theme.work2,
+                  trans: theme.trans, rest: theme.rest })[p] ?? theme.work
     }
     readonly property string displayPhase: phase === "idle" ? firstPhase() : phase
     readonly property color phaseColor: colorOf(displayPhase)
@@ -61,8 +70,30 @@ ApplicationWindow {
     function firstDuration() { return durationOf(firstPhase()) }
 
     function durationOf(p) {
-        return (p === "prep" ? settings.prepSeconds
-              : p === "rest" ? settings.restSeconds : settings.workSeconds) * 1000
+        return ({ prep: settings.prepSeconds, work: settings.workSeconds,
+                  work2: settings.work2Seconds, trans: settings.transSeconds,
+                  rest: settings.restSeconds })[p] * 1000
+    }
+
+    // Phases d'une répétition, dans l'ordre. La dernière répétition s'arrête
+    // sur un temps de travail (pas de transition avant la fin de séance).
+    function roundSequence(last) {
+        const seq = ["work"]
+        if (settings.transSeconds > 0) seq.push("trans")
+        if (settings.work2Seconds > 0) {
+            seq.push("work2")
+            if (settings.transSeconds > 0) seq.push("trans")
+        }
+        if (last && seq[seq.length - 1] === "trans")
+            seq.pop()
+        return seq
+    }
+    function isLastRound() { return settings.rounds > 0 && cycle >= settings.rounds }
+
+    function phaseLabel(p) {
+        if (p === "work") return settings.work2Seconds > 0 ? "Travail 1" : "Travail"
+        return ({ idle: "Prêt", prep: "Préparation", work2: "Travail 2",
+                  trans: "Transition", rest: "Récupération", done: "Terminé" })[p]
     }
 
     function enterPhase(p, startAt) {
@@ -80,15 +111,22 @@ ApplicationWindow {
         endTime = startAt + phaseMs
         remainingMs = phaseMs
         // Pas de bip au début du délai : il démarre avec le clic.
-        if (p === "work") workSound.play()
+        if (p === "work" || p === "work2") workSound.play()
+        else if (p === "trans") transSound.play()
         else if (p === "rest") restSound.play()
     }
 
     function nextPhase() {
-        if (phase === "prep" || phase === "rest")
+        if (phase === "prep" || phase === "rest") {
+            step = 0
             return "work"
-        // fin d'une phase de travail
-        return settings.rounds > 0 && cycle >= settings.rounds ? "done" : "rest"
+        }
+        const seq = roundSequence(isLastRound())
+        if (step + 1 < seq.length) {
+            step += 1
+            return seq[step]
+        }
+        return isLastRound() ? "done" : "rest"
     }
 
     function toggle() {
@@ -110,6 +148,7 @@ ApplicationWindow {
         running = false
         phase = "idle"
         cycle = 0
+        step = 0
         phaseMs = firstDuration()
         remainingMs = phaseMs
     }
@@ -138,6 +177,7 @@ ApplicationWindow {
     }
 
     SoundEffect { id: workSound; source: soundDir + "/work.wav" }
+    SoundEffect { id: transSound; source: soundDir + "/trans.wav" }
     SoundEffect { id: restSound; source: soundDir + "/rest.wav" }
     SoundEffect { id: doneSound; source: soundDir + "/done.wav" }
 
@@ -214,8 +254,7 @@ ApplicationWindow {
 
                 Label {
                     Layout.alignment: Qt.AlignHCenter
-                    text: ({ idle: "Prêt", prep: "Préparation", work: "Travail",
-                             rest: "Récupération", done: "Terminé" })[win.phase]
+                    text: win.phaseLabel(win.phase)
                     color: win.phase === "idle" ? theme.muted : win.phaseColor
                     font.pixelSize: Math.max(14, dial.size * 0.07)
                     font.weight: Font.DemiBold
@@ -343,10 +382,24 @@ ApplicationWindow {
                     onEdited: (v) => settings.prepSeconds = v
                 }
                 SettingRow {
-                    label: "Travail"
+                    label: settings.work2Seconds > 0 ? "Travail 1" : "Travail"
                     accent: theme.work
                     value: settings.workSeconds
                     onEdited: (v) => settings.workSeconds = v
+                }
+                SettingRow {
+                    label: "Travail 2"
+                    accent: theme.work2
+                    from: 0
+                    value: settings.work2Seconds
+                    onEdited: (v) => settings.work2Seconds = v
+                }
+                SettingRow {
+                    label: "Transition"
+                    accent: theme.trans
+                    from: 0
+                    value: settings.transSeconds
+                    onEdited: (v) => settings.transSeconds = v
                 }
                 SettingRow {
                     label: "Récupération"
