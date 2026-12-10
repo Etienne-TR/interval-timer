@@ -543,10 +543,8 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 16
 
-            // Anneaux et boutons forment un bloc centré verticalement : les
-            // deux espaceurs se partagent la hauteur en trop.
-            Item { Layout.fillHeight: true }
-
+            // Anneaux et boutons forment un bloc aligné en haut, comme la
+            // liste des blocs : l'espace en trop va en bas (espaceur final).
             // Anneaux : l'étape en cours (grand, centré) et la séance entière
             // (petit, en bas à droite, dans l'angle laissé libre par le grand).
             Item {
