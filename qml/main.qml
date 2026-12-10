@@ -1047,7 +1047,11 @@ ApplicationWindow {
 
                             FlatButton {
                                 Layout.topMargin: 2
-                                text: "+  Ajouter une étape"
+                                Layout.fillWidth: true
+                                implicitHeight: 40
+                                leftPadding: 33          // « + » dans la colonne des pastilles
+                                textAlign: Text.AlignLeft
+                                text: "+   Ajouter une étape"
                                 tint: theme.muted
                                 enabled: !win.sessionActive
                                 onClicked: editor.openNew(blockItem.index)
@@ -1056,7 +1060,11 @@ ApplicationWindow {
                     }
 
                     FlatButton {
-                        text: "+  Ajouter un bloc"
+                        Layout.fillWidth: true
+                        implicitHeight: 40
+                        leftPadding: 8
+                        textAlign: Text.AlignLeft
+                        text: "+   Ajouter un bloc"
                         enabled: !win.sessionActive
                         onClicked: blockEditor.openNew()
                     }
@@ -1233,6 +1241,7 @@ ApplicationWindow {
         id: fb
         property color tint: theme.text
         property bool primary: false
+        property int textAlign: Text.AlignHCenter
         flat: true
         focusPolicy: Qt.NoFocus
         implicitHeight: 36
@@ -1244,7 +1253,7 @@ ApplicationWindow {
             opacity: fb.enabled ? 1 : 0.4
             font.pixelSize: 14
             font.weight: fb.primary ? Font.DemiBold : Font.Normal
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: fb.textAlign
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
