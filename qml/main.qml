@@ -525,19 +525,32 @@ ApplicationWindow {
         anchors.margins: 20
         spacing: 16
 
-        // Anneau de progression
+        // Anneaux : l'étape en cours (grand, centré) et la séance entière
+        // (petit, en bas à droite, dans l'angle laissé libre par le grand).
         Item {
             id: dial
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 180
 
-            readonly property real size: Math.min(width, height)
+            // Petit anneau : diamètre 0,36 × le grand, posé en diagonale à
+            // `gap` du grand. d = décalage (en x comme en y) entre les centres.
+            readonly property real gap: 10
+            readonly property real k: 0.36
+            readonly property real size: Math.max(0, Math.min(
+                (width - 2 * 0.7071 * gap) / (2 * (0.7071 * (0.5 + k / 2) + k / 2)),
+                (height - 0.7071 * gap) / (0.5 + 0.7071 * (0.5 + k / 2) + k / 2)))
+            readonly property real small: size * k
+            readonly property real d: 0.7071 * (size / 2 + small / 2 + gap)
+            readonly property real cx: width / 2
+            readonly property real cy: (height - (size / 2 + d + small / 2)) / 2 + size / 2
             readonly property real stroke: Math.max(10, size * 0.07)
             readonly property real radius: (size - stroke) / 2
 
             Shape {
-                anchors.centerIn: parent
+                id: mainRing
+                x: dial.cx - dial.size / 2
+                y: dial.cy - dial.size / 2
                 width: dial.size
                 height: dial.size
                 preferredRendererType: Shape.CurveRenderer
@@ -568,7 +581,7 @@ ApplicationWindow {
             }
 
             ColumnLayout {
-                anchors.centerIn: parent
+                anchors.centerIn: mainRing
                 width: dial.size * 0.75
                 spacing: 4
 
@@ -599,6 +612,70 @@ ApplicationWindow {
                     color: theme.muted
                     font.pixelSize: Math.max(12, dial.size * 0.05)
                 }
+            }
+
+            // Séance : temps écoulé sur temps total
+            Item {
+                id: totalRing
+                x: dial.cx + dial.d - dial.small / 2
+                y: dial.cy + dial.d - dial.small / 2
+                width: dial.small
+                height: dial.small
+
+                readonly property real stroke: Math.max(4, width * 0.06)
+                readonly property real radius: (width - stroke) / 2
+                readonly property real fraction: win.totalMs > 0 ? Math.min(1, win.elapsedMs / win.totalMs) : 0
+
+                Shape {
+                    anchors.fill: parent
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeColor: theme.track
+                        strokeWidth: totalRing.stroke
+                        fillColor: "transparent"
+                        PathAngleArc {
+                            centerX: totalRing.width / 2; centerY: totalRing.height / 2
+                            radiusX: totalRing.radius; radiusY: totalRing.radius
+                            startAngle: 0; sweepAngle: 360
+                        }
+                    }
+                    ShapePath {
+                        strokeColor: theme.text
+                        strokeWidth: totalRing.stroke
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathAngleArc {
+                            centerX: totalRing.width / 2; centerY: totalRing.height / 2
+                            radiusX: totalRing.radius; radiusY: totalRing.radius
+                            startAngle: -90
+                            sweepAngle: 360 * totalRing.fraction
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 0
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: win.fmt(win.elapsedMs)
+                        color: theme.text
+                        font.pixelSize: Math.max(12, totalRing.width * 0.2)
+                        font.features: { "tnum": 1 }
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: win.totalMs < 0 ? "sans fin" : "sur " + win.fmt(win.totalMs)
+                        color: theme.muted
+                        font.pixelSize: Math.max(9, totalRing.width * 0.11)
+                        font.features: { "tnum": 1 }
+                    }
+                }
+
+                ToolTip.visible: totalHover.hovered
+                ToolTip.text: "Temps écoulé de la séance, sur le temps total"
+                ToolTip.delay: 600
+                HoverHandler { id: totalHover }
             }
         }
 
@@ -711,41 +788,6 @@ ApplicationWindow {
                         startX: 36; startY: 20
                         PathLine { x: 36; y: 36 }
                     }
-                }
-            }
-        }
-
-        // ---- Temps écoulé et temps total de la séance --------------------
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 6
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 4
-                radius: 2
-                color: theme.track
-                Rectangle {
-                    height: parent.height
-                    radius: 2
-                    color: win.phase === "idle" ? theme.track : win.phaseColor
-                    width: win.totalMs > 0 ? parent.width * Math.min(1, win.elapsedMs / win.totalMs) : 0
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Label {
-                    text: "Écoulé " + win.fmt(win.elapsedMs)
-                    color: theme.muted
-                    font.pixelSize: 13
-                    font.features: { "tnum": 1 }
-                }
-                Item { Layout.fillWidth: true }
-                Label {
-                    text: "Total " + (win.totalMs < 0 ? "sans fin" : win.fmt(win.totalMs))
-                    color: theme.muted
-                    font.pixelSize: 13
-                    font.features: { "tnum": 1 }
                 }
             }
         }

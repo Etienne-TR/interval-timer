@@ -13,7 +13,7 @@ début de chaque phase.
   durée. La couleur et le son dépendent du type. La préparation n'est jouée
   qu'à la première répétition de son bloc ; la séance s'arrête sur son
   dernier temps de travail. Une étape à 0:00 est sautée.
-- Temps écoulé, temps total de la séance et barre de progression ;
+- Petit anneau à côté du grand : temps écoulé sur temps total de la séance ;
   répétition en cours du bloc (« Répétition 2 sur 4 ») ; signal de fin.
 - Annonce vocale hors ligne (Piper, voix française « siwis ») : la
   répétition, puis le libellé et la durée de chaque étape. Les phrases sont
