@@ -850,7 +850,7 @@ ApplicationWindow {
     }
 
     // ---- Ligne d'étape : ⋮⋮ ●  Libellé  type ……… 0:50 -----------------------
-    // Clic : édition. Poignée : glisser pour déplacer (dans son bloc).
+    // Double-clic : édition. Glisser la ligne : la déplacer (dans son bloc).
     component StepRow: Item {
         id: wrapper
         required property int index
@@ -872,7 +872,7 @@ ApplicationWindow {
             id: row
             anchors.fill: parent
             radius: 6
-            color: handle.pressed ? theme.surface
+            color: rowMouse.dragging ? theme.surface
                  : wrapper.current ? Qt.alpha(win.colorOf(wrapper.type), 0.12)
                  : rowMouse.containsMouse ? theme.hover : "transparent"
 
@@ -883,15 +883,46 @@ ApplicationWindow {
                 anchors.right: parent.right
                 height: 1
                 color: theme.line
-                visible: !handle.pressed && wrapper.stepModel && wrapper.index < wrapper.stepModel.count - 1
+                visible: !rowMouse.dragging && wrapper.stepModel && wrapper.index < wrapper.stepModel.count - 1
             }
 
             MouseArea {
                 id: rowMouse
+                // Toute la ligne se glisse pour la déplacer : elle reste dans
+                // la liste et prend la place de celle que survole la souris
+                // (les lignes ont toutes la même hauteur). Double-clic :
+                // édition.
+                property bool dragging: false
+                property real pressY: 0
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: editor.openEdit(wrapper.blockIndex, wrapper.index)
+                preventStealing: true
+                cursorShape: win.sessionActive ? Qt.ArrowCursor : dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                onPressed: (mouse) => {
+                    pressY = mapToItem(null, mouse.x, mouse.y).y
+                    dragging = false
+                }
+                onPositionChanged: (mouse) => {
+                    if (!pressed || win.sessionActive)
+                        return
+                    if (!dragging && Math.abs(mapToItem(null, mouse.x, mouse.y).y - pressY) < 6)
+                        return
+                    dragging = true
+                    const p = mapToItem(wrapper.list.contentItem, mouse.x, mouse.y)
+                    const to = Math.max(0, Math.min(wrapper.stepModel.count - 1, Math.floor(p.y / wrapper.height)))
+                    if (to !== wrapper.index)
+                        wrapper.stepModel.move(wrapper.index, to, 1)
+                }
+                onReleased: {
+                    if (dragging)
+                        win.edited()
+                    dragging = false
+                }
+                onCanceled: dragging = false
+                onDoubleClicked: editor.openEdit(wrapper.blockIndex, wrapper.index)
+                ToolTip.visible: containsMouse && !pressed
+                ToolTip.delay: 1200
+                ToolTip.text: "Glisser pour déplacer, double-clic pour modifier"
             }
 
             RowLayout {
@@ -899,11 +930,11 @@ ApplicationWindow {
                 anchors.rightMargin: 8
                 spacing: 10
 
-                // Poignée (six points)
+                // Poignée (six points) : repère visuel, toute la ligne se glisse
                 Item {
                     Layout.preferredWidth: 24
                     Layout.fillHeight: true
-                    opacity: win.sessionActive ? 0.25 : (rowMouse.containsMouse || handle.containsMouse || handle.pressed ? 1 : 0.5)
+                    opacity: win.sessionActive ? 0.25 : (rowMouse.containsMouse ? 1 : 0.5)
 
                     Grid {
                         anchors.centerIn: parent
@@ -913,26 +944,6 @@ ApplicationWindow {
                             model: 6
                             Rectangle { width: 3; height: 3; radius: 1.5; color: theme.muted }
                         }
-                    }
-                    // Glisser : la ligne reste dans la liste et prend la place
-                    // de celle que survole la souris (la liste anime les
-                    // autres lignes). Les lignes ont toutes la même hauteur.
-                    MouseArea {
-                        id: handle
-                        anchors.fill: parent
-                        enabled: !win.sessionActive
-                        hoverEnabled: true
-                        preventStealing: true
-                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                        onPositionChanged: (mouse) => {
-                            if (!pressed)
-                                return
-                            const p = mapToItem(wrapper.list.contentItem, mouse.x, mouse.y)
-                            const to = Math.max(0, Math.min(wrapper.stepModel.count - 1, Math.floor(p.y / wrapper.height)))
-                            if (to !== wrapper.index)
-                                wrapper.stepModel.move(wrapper.index, to, 1)
-                        }
-                        onReleased: win.edited()
                     }
                 }
 
