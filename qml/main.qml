@@ -36,10 +36,25 @@ ApplicationWindow {
         readonly property color track: win.mix(bg, text, dark ? 0.16 : 0.12)
         readonly property color muted: win.mix(text, bg, 0.42)
         readonly property color danger: dark ? "#f87171" : "#dc2626"
-        readonly property color prep: dark ? "#fbbf24" : "#d97706"
-        readonly property color work: dark ? "#4ade80" : "#16a34a"
-        readonly property color trans: dark ? "#c084fc" : "#9333ea"
-        readonly property color rest: dark ? "#60a5fa" : "#2563eb"
+
+        // Couleurs de type tirées de l'accent du thème (couleur de
+        // sélection) : le travail prend sa teinte, les trois autres types
+        // tournent d'un quart de tour chacun. Saturation et luminosité sont
+        // bornées pour rester lisibles sur le fond. Accent gris : palette fixe.
+        readonly property color accent: sys.highlight
+        readonly property bool accentUsable: accent.hslHue >= 0 && accent.hslSaturation > 0.15
+        readonly property real typeSat: Math.max(0.55, Math.min(0.85, accent.hslSaturation))
+        readonly property real typeLight: dark ? Math.max(0.60, Math.min(0.70, accent.hslLightness))
+                                               : Math.max(0.36, Math.min(0.46, accent.hslLightness))
+        function fromAccent(turn, fallbackDark, fallbackLight) {
+            if (!accentUsable)
+                return dark ? fallbackDark : fallbackLight
+            return Qt.hsla((accent.hslHue + turn) % 1, typeSat, typeLight, 1)
+        }
+        readonly property color work: fromAccent(0, "#4ade80", "#16a34a")
+        readonly property color trans: fromAccent(0.25, "#c084fc", "#9333ea")
+        readonly property color rest: fromAccent(0.5, "#60a5fa", "#2563eb")
+        readonly property color prep: fromAccent(0.75, "#fbbf24", "#d97706")
         // Texte posé sur une couleur de type (bouton Lecture, bouton principal)
         readonly property color onAccent: dark ? "#1e2127" : "#ffffff"
     }
