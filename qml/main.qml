@@ -212,8 +212,10 @@ ApplicationWindow {
                 continue
             idx.push(i)
         }
-        if (isLastRoundOf(b, r) && isFinalBlock(b))
-            while (idx.length && ["trans", "rest"].includes(steps.get(idx[idx.length - 1]).type))
+        // (Seulement s'il y a un temps de travail : un bloc fait uniquement
+        // de récupérations, par exemple, est joué en entier.)
+        if (isLastRoundOf(b, r) && isFinalBlock(b) && idx.some(i => steps.get(i).type === "work"))
+            while (["trans", "rest"].includes(steps.get(idx[idx.length - 1]).type))
                 idx.pop()
         return idx
     }
