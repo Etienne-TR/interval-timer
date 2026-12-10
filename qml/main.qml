@@ -689,39 +689,11 @@ ApplicationWindow {
         width: ListView.view.width
         height: 44
 
-        // Une ligne glissée au-dessus de celle-ci prend sa place.
-        DropArea {
-            anchors.fill: parent
-            onEntered: (drag) => {
-                const from = drag.source.dragIndex
-                if (from !== wrapper.index)
-                    stepModel.move(from, wrapper.index, 1)
-            }
-        }
-
         Rectangle {
             id: row
-            property int dragIndex: wrapper.index
-            width: wrapper.width
-            height: wrapper.height
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.fill: parent
             radius: 6
-            color: handle.drag.active ? theme.surface : rowMouse.containsMouse ? theme.hover : "transparent"
-
-            Drag.active: handle.drag.active
-            Drag.source: row
-            Drag.hotSpot.x: width / 2
-            Drag.hotSpot.y: height / 2
-
-            // Pendant le glissement, la ligne quitte sa place dans la liste
-            // et suit la souris.
-            states: State {
-                when: handle.drag.active
-                ParentChange { target: row; parent: stepList }
-                AnchorChanges { target: row; anchors.left: undefined; anchors.verticalCenter: undefined }
-                PropertyChanges { target: row; z: 10 }
-            }
+            color: handle.pressed ? theme.surface : rowMouse.containsMouse ? theme.hover : "transparent"
 
             // Séparateur sous la ligne
             Rectangle {
@@ -730,7 +702,7 @@ ApplicationWindow {
                 anchors.right: parent.right
                 height: 1
                 color: theme.line
-                visible: !handle.drag.active && wrapper.index < stepModel.count - 1
+                visible: !handle.pressed && wrapper.index < stepModel.count - 1
             }
 
             MouseArea {
@@ -750,7 +722,7 @@ ApplicationWindow {
                 Item {
                     Layout.preferredWidth: 24
                     Layout.fillHeight: true
-                    opacity: win.sessionActive ? 0.25 : (rowMouse.containsMouse || handle.containsMouse || handle.drag.active ? 1 : 0.5)
+                    opacity: win.sessionActive ? 0.25 : (rowMouse.containsMouse || handle.containsMouse || handle.pressed ? 1 : 0.5)
 
                     Grid {
                         anchors.centerIn: parent
@@ -761,17 +733,25 @@ ApplicationWindow {
                             Rectangle { width: 3; height: 3; radius: 1.5; color: theme.muted }
                         }
                     }
+                    // Glisser : la ligne reste dans la liste et prend la place
+                    // de celle que survole la souris (la liste anime les
+                    // autres lignes). Les lignes ont toutes la même hauteur.
                     MouseArea {
                         id: handle
                         anchors.fill: parent
                         enabled: !win.sessionActive
                         hoverEnabled: true
-                        cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                        drag.target: row
-                        drag.axis: Drag.YAxis
-                        drag.minimumY: 0
-                        drag.maximumY: stepList.height - row.height
-                        onReleased: { row.Drag.drop(); win.stepsEdited() }
+                        preventStealing: true
+                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                        onPositionChanged: (mouse) => {
+                            if (!pressed)
+                                return
+                            const p = mapToItem(stepList.contentItem, mouse.x, mouse.y)
+                            const to = Math.max(0, Math.min(stepModel.count - 1, Math.floor(p.y / wrapper.height)))
+                            if (to !== wrapper.index)
+                                stepModel.move(wrapper.index, to, 1)
+                        }
+                        onReleased: win.stepsEdited()
                     }
                 }
 
