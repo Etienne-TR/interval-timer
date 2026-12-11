@@ -40,7 +40,7 @@ début de chaque phase.
   « neuf … un ». Les phrases sont
   synthétisées à l'avance et gardées dans `~/.cache/interval-timer/voice`.
 - Glisser sur la couronne du grand anneau règle le temps restant de
-  l'étape (au survol, un point suit le curseur sur la couronne ; jusqu'au
+  l'étape (au survol, un point et le temps visé suivent le curseur ; jusqu'au
   bout, l'étape est finie). Avant le départ, ce geste comme « Étape suivante » met la séance
   en place, en pause : on choisit ainsi où commencer. En pause, bip et
   annonce de l'étape attendent la lecture.

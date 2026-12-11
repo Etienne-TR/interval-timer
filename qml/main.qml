@@ -983,6 +983,31 @@ ApplicationWindow {
                     border.width: 2
                     border.color: theme.bg
                 }
+                // Temps qui sera réglé, à côté du point, juste hors de l'anneau
+                Rectangle {
+                    id: seekTip
+                    readonly property real f: seekArea.pressed ? win.fraction : seekArea.hoverF
+                    readonly property real a: 2 * Math.PI * f
+                    readonly property real r: dial.size / 2 + width * 0.45 + 6
+                    visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
+                    width: tipText.implicitWidth + 14
+                    height: tipText.implicitHeight + 6
+                    radius: height / 2
+                    color: theme.surface
+                    border.width: 1
+                    border.color: theme.line
+                    x: mainRing.x + dial.size / 2 + r * Math.sin(a) - width / 2
+                    y: mainRing.y + dial.size / 2 - r * Math.cos(a) - height / 2
+                    z: 3
+                    Label {
+                        id: tipText
+                        anchors.centerIn: parent
+                        text: win.fmt(seekTip.f * win.phaseMs)
+                        color: theme.text
+                        font.pixelSize: 14
+                        font.features: { "tnum": 1 }
+                    }
+                }
 
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
                 // sur le petit anneau
