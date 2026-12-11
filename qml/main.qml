@@ -881,7 +881,7 @@ ApplicationWindow {
                     ShapePath {
                         strokeColor: !mainRing.preview ? "transparent"
                                    : seekArea.hoverF > win.fraction ? win.mix(win.phaseColor, theme.bg, 0.55)   // teinte pâle, opaque
-                                   : win.mix(theme.track, theme.muted, 0.45)
+                                   : win.mix(theme.track, theme.muted, 0.22)
                         strokeWidth: dial.stroke
                         fillColor: "transparent"
                         capStyle: ShapePath.RoundCap
