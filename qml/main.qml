@@ -922,9 +922,9 @@ ApplicationWindow {
                     }
                 }
 
-                // Glisser sur l'anneau (séance en cours) : régler le temps
-                // restant. Seule la couronne réagit ; une poignée marque le
-                // bout de l'arc au survol.
+                // Cliquer ou glisser sur l'anneau : régler le temps restant.
+                // Seule la couronne réagit ; au survol, un point suit le
+                // curseur pour montrer où le temps sera réglé.
                 MouseArea {
                     id: seekArea
                     anchors.fill: mainRing
@@ -933,6 +933,7 @@ ApplicationWindow {
                     preventStealing: true
                     property bool onRing: false
                     property real lastF: 0
+                    property real hoverF: 0     // position du curseur sur l'anneau
                     cursorShape: onRing || pressed ? Qt.PointingHandCursor : Qt.ArrowCursor
                     function polar(mx, my) {
                         const dx = mx - width / 2, dy = my - height / 2
@@ -946,8 +947,10 @@ ApplicationWindow {
                     }
                     onPositionChanged: (mouse) => {
                         onRing = hit(mouse.x, mouse.y)
-                        if (!pressed)
+                        if (!pressed) {
+                            hoverF = polar(mouse.x, mouse.y).f
                             return
+                        }
                         let f = polar(mouse.x, mouse.y).f
                         // Pas de saut d'un bout à l'autre en passant par le haut
                         if (Math.abs(f - lastF) > 0.5)
@@ -967,14 +970,18 @@ ApplicationWindow {
                     onCanceled: win.endSeek()
                     onExited: onRing = false
                 }
+                // Point : sous le curseur au survol, au bout de l'arc pendant
+                // le geste. Couleur de l'étape cerclée du fond, visible sur
+                // l'arc comme sur la piste grise.
                 Rectangle {
-                    readonly property real a: 2 * Math.PI * win.fraction
+                    readonly property real a: 2 * Math.PI * (seekArea.pressed ? win.fraction : seekArea.hoverF)
                     visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
-                    // Point clair posé dans le bout de l'arc, sans dépasser
-                    width: dial.stroke * 0.55; height: width; radius: width / 2
+                    width: dial.stroke * 0.8; height: width; radius: width / 2
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
                     y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
-                    color: theme.bg
+                    color: win.phaseColor
+                    border.width: 2
+                    border.color: theme.bg
                 }
 
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
