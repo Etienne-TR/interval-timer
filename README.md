@@ -25,8 +25,8 @@ début de chaque phase.
 - Grand anneau : l'étape en cours, son temps restant et l'étape suivante
   (son nom seul, en gris et plus petit). Petit anneau à côté : temps
   restant de la séance (sa durée totale est à côté de son nom), répétition
-  en cours du bloc (« Rép. 2 sur 4 ») et, s'il y a
-  plusieurs blocs, le bloc en cours (« Bloc 1 sur 2 »).
+  en cours du bloc (« Rép. 2 sur 4 ») et, s'il y a plusieurs blocs, le
+  bloc en cours (« Bloc 1 sur 2 »).
 - Interface aux couleurs du thème du système (palette Qt, par exemple celle
   de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
   pour les boutons principaux. Les couleurs des types d'étape, elles, ne
@@ -35,11 +35,11 @@ début de chaque phase.
   (engrenage : couleur de chaque type, au choix parmi douze pastilles ou
   libre avec « Autre… », et retour aux couleurs par défaut).
 - Annonce vocale hors ligne (Piper, voix française « siwis ») : la
-  répétition, puis le libellé de chaque étape ; dans la dernière minute
-  d'une étape, les dizaines de secondes restantes (« trente »), puis à dix
-  secondes l'étape suivante (« Récupération dans dix ») et le décompte
-  « neuf … un ». Les phrases sont
-  synthétisées à l'avance et gardées dans `~/.cache/interval-timer/voice`.
+  répétition, puis le libellé de chaque étape ; toutes les 10 s, le temps
+  restant de l'étape (« 1 minute 30 », puis dans la dernière minute
+  « trente »), puis à dix secondes l'étape suivante (« Récupération dans
+  dix ») et le décompte « neuf … un ». Les phrases sont synthétisées à
+  l'avance et gardées dans `~/.cache/interval-timer/voice`.
 - Glisser sur la couronne du grand anneau règle le temps restant de
   l'étape (au survol, la partie qui serait ajoutée est estompée, celle qui
   serait retirée grisée ; jusqu'au bout, l'étape est finie). Avant le

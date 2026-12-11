@@ -560,6 +560,13 @@ ApplicationWindow {
     readonly property var countWords: ["un", "deux", "trois", "quatre", "cinq",
                                        "six", "sept", "huit", "neuf", "dix"]
     // Dernière minute : les dizaines de secondes restantes
+    // Au-delà d'une minute, toutes les 10 s : « 1 minute 30 », « 2 minutes »
+    function minutesText(n) {
+        const m = Math.floor(n / 60), sec = n % 60
+        return m + (m > 1 ? " minutes" : " minute") + (sec ? " " + sec : "")
+    }
+    // Annonce des n secondes restantes (n multiple de 10, au-delà de 10)
+    function tensText(n) { return n > 60 ? minutesText(n) : (tensWords[n] ?? "") }
     readonly property var tensWords: ({ 20: "vingt", 30: "trente", 40: "quarante",
                                         50: "cinquante", 60: "soixante" })
     // À dix secondes : ce qui vient (« Récupération dans dix. »)
@@ -593,7 +600,16 @@ ApplicationWindow {
                 }
             }
             texts.push("Séance terminée.", win.soonText(""))
-            voice.prepare(win.countWords.concat(Object.values(win.tensWords), texts))
+            // Annonces des dizaines au-delà d'une minute, jusqu'à la plus
+            // longue étape
+            let longest = 0
+            for (let b = 0; b < blockModel.count; b++)
+                for (let i = 0; i < win.stepsOf(b).count; i++)
+                    longest = Math.max(longest, win.stepsOf(b).get(i).seconds)
+            const tens = Object.values(win.tensWords)
+            for (let n = 70; n < longest; n += 10)
+                tens.push(win.minutesText(n))
+            voice.prepare(win.countWords.concat(tens, texts))
         }
     }
 
@@ -631,14 +647,14 @@ ApplicationWindow {
 
     Timer { id: voiceDelay; interval: 450; onTriggered: win.playNextVoice() }
 
-    // Dans chaque étape : les dizaines de secondes de la dernière minute
-    // (« trente »), puis à dix secondes l'étape suivante (« Récupération
+    // Dans chaque étape : toutes les 10 s le temps restant (« 1 minute 30 »,
+    // puis dans la dernière minute « trente »), puis à dix secondes l'étape suivante (« Récupération
     // dans dix. ») et le décompte « neuf … un ». Pas au tout début d'une
     // étape, jamais par-dessus l'annonce ni par-dessus le mot précédent.
     property int countLast: 0
     function countdownTick() {
         const n = Math.ceil(remainingMs / 1000)
-        if (n < 1 || n > 60 || n === countLast || n >= Math.ceil(phaseMs / 1000))
+        if (n < 1 || n === countLast || n >= Math.ceil(phaseMs / 1000))
             return
         countLast = n
         let text = ""
@@ -647,8 +663,8 @@ ApplicationWindow {
             text = soonText(nx ? nx.label : "")
         } else if (n < 10) {
             text = countWords[n - 1]
-        } else {
-            text = tensWords[n] ?? ""
+        } else if (n % 10 === 0) {
+            text = tensText(n)
         }
         if (text === "" || !voiceAvailable || !settings.voice || voiceQueue.length > 0 || voiceWaiting !== ""
                 || voicePlayer.playbackState === MediaPlayer.PlayingState
