@@ -671,7 +671,7 @@ ApplicationWindow {
 
             // Anneaux et boutons forment un bloc aligné en haut, comme la
             // liste des blocs : l'espace en trop va en bas (espaceur final).
-            // Anneaux : l'étape en cours (grand, centré) et la séance entière
+            // Anneaux : l'étape en cours (grand) et la séance entière
             // (petit, en bas à droite, dans l'angle laissé libre par le grand).
             Item {
                 id: dial
@@ -708,12 +708,18 @@ ApplicationWindow {
                                         Math.sqrt(Math.max(0, reach * reach - dy * dy)))
                     return { top: top, bottom: bottom, dx: dx, sy: sy, r: r }
                 }
-                // Plus grand diamètre qui tient dans w × h.
+                // Largeur de l'ensemble : du bord gauche du grand anneau au
+                // bord droit du petit.
+                function spanOf(s, g) { return s / 2 + g.dx + g.r }
+                // Plus grand diamètre qui tient dans w × h. Fenêtre large :
+                // l'ensemble est centré dans la colonne ; fenêtre étroite :
+                // le grand anneau est centré dans la fenêtre.
                 function fitSize(w, h) {
                     let sz = Math.min(w, h)
                     for (let i = 0; i < 60 && sz > 0; i++) {
                         const g = geom(sz)
-                        if (g.bottom <= h + 0.5 && g.dx + g.r <= w / 2 + 0.5) break
+                        const fits = win.wide ? spanOf(sz, g) <= w + 0.5 : g.dx + g.r <= w / 2 + 0.5
+                        if (g.bottom <= h + 0.5 && fits) break
                         sz *= 0.97
                     }
                     return Math.max(0, sz)
@@ -722,7 +728,7 @@ ApplicationWindow {
                 readonly property real size: fitSize(width, height)
                 readonly property var g: geom(size)
                 readonly property real small: g.r * 2
-                readonly property real cx: width / 2
+                readonly property real cx: win.wide ? (width - spanOf(size, g)) / 2 + size / 2 : width / 2
                 readonly property real cy: size / 2
                 readonly property real buttonsTop: g.top
                 readonly property real stroke: Math.max(10, size * 0.07)
