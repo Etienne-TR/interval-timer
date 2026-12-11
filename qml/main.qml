@@ -1106,7 +1106,7 @@ ApplicationWindow {
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "total " + win.fmt(win.totalMs)
+                            text: "Total " + win.fmt(win.totalMs)
                             color: theme.muted
                             font.pixelSize: Math.max(9, totalRing.width * 0.11)
                             font.features: { "tnum": 1 }
