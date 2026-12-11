@@ -1359,14 +1359,29 @@ ApplicationWindow {
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        text: win.fmt(win.totalMs)
-                              + (settings.sessionName !== "" && !win.sessionSaved ? " · modifiée" : "")
-                        color: theme.muted
-                        font.pixelSize: 13
-                        font.features: { "tnum": 1 }
-                        elide: Text.ElideRight
+                    // Durée totale, puis l'étiquette « modifiée »
+                    RowLayout {
+                        spacing: 8
+                        Label {
+                            text: win.fmt(win.totalMs)
+                            color: theme.muted
+                            font.pixelSize: 13
+                            font.features: { "tnum": 1 }
+                        }
+                        Rectangle {
+                            visible: settings.sessionName !== "" && !win.sessionSaved
+                            implicitWidth: modifiedText.implicitWidth + 12
+                            implicitHeight: modifiedText.implicitHeight + 2
+                            radius: height / 2
+                            color: theme.track
+                            Label {
+                                id: modifiedText
+                                anchors.centerIn: parent
+                                text: "modifiée"
+                                color: theme.text
+                                font.pixelSize: 11
+                            }
+                        }
                     }
                 }
                 // Ouvrir (dossier) et enregistrer (disquette) : pictos
