@@ -745,7 +745,7 @@ ApplicationWindow {
         return (showBlock ? name + " · " : "") + n.label
     }
 
-    function cycleText() {
+    function cycleText(short) {
         // Avant le départ : comme au départ, première répétition du premier
         // bloc joué.
         editsVersion                // à recalculer après une modification
@@ -755,7 +755,7 @@ ApplicationWindow {
             r = 1
             if (b < 0) return ""
         }
-        return "Rép. " + r + " sur " + blockRounds(b)
+        return short ? r + "/" + blockRounds(b) : "Rép. " + r + " sur " + blockRounds(b)
     }
 
     // Raccourcis : Espace = lecture / pause, R = remise à zéro, N ou → =
@@ -1201,7 +1201,8 @@ ApplicationWindow {
                             Layout.maximumWidth: totalRing.width * 0.8
                             elide: Text.ElideRight
                             horizontalAlignment: Text.AlignHCenter
-                            text: win.cycleText()
+                            // Petit anneau étroit : forme courte « 1/4 »
+                            text: totalRing.width < 110 ? win.cycleText(true) : win.cycleText()
                             color: theme.text
                             font.pixelSize: Math.max(9, totalRing.width * 0.1)
                         }
@@ -1213,7 +1214,8 @@ ApplicationWindow {
                             // la liste, trop long ici)
                             visible: win.multiBlock && text !== ""
                             text: { const b = win.phase === "idle" ? win.nextPlayable(0) : win.block
-                                    return b >= 0 ? "Bloc " + (b + 1) + " sur " + blockModel.count : "" }
+                                    return b < 0 ? "" : totalRing.width < 110 ? "Bloc " + (b + 1) + "/" + blockModel.count
+                                                                              : "Bloc " + (b + 1) + " sur " + blockModel.count }
                             color: theme.text
                             font.pixelSize: Math.max(8, totalRing.width * 0.08)   // moins regardé : plus petit
                         }
@@ -1415,7 +1417,7 @@ ApplicationWindow {
                     // Séance modifiée depuis son enregistrement : pastille
                     readonly property bool unsaved: settings.sessionName !== "" && !win.sessionSaved
                     Layout.alignment: Qt.AlignTop
-                    tip: unsaved ? "Enregistrer la séance (modifiée)" : "Enregistrer la séance"
+                    tip: unsaved ? "Enregistrer (modifiée)" : "Enregistrer la séance"
                     onFlipped: saveDialog.openWith(settings.sessionName)
                     Rectangle {
                         visible: saveBtn.unsaved
