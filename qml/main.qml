@@ -924,8 +924,7 @@ ApplicationWindow {
 
                 // Cliquer ou glisser sur l'anneau : régler le temps restant
                 // (l'arc et le grand chiffre suivent le geste). Seule la
-                // couronne réagit ; au survol, un point marque le bout de
-                // l'arc.
+                // couronne réagit ; au survol, la poignée suit le curseur.
                 MouseArea {
                     id: seekArea
                     anchors.fill: mainRing
@@ -934,6 +933,7 @@ ApplicationWindow {
                     preventStealing: true
                     property bool onRing: false
                     property real lastF: 0
+                    property real hoverF: 0     // position du curseur sur l'anneau
                     cursorShape: onRing || pressed ? Qt.PointingHandCursor : Qt.ArrowCursor
                     function polar(mx, my) {
                         const dx = mx - width / 2, dy = my - height / 2
@@ -947,8 +947,10 @@ ApplicationWindow {
                     }
                     onPositionChanged: (mouse) => {
                         onRing = hit(mouse.x, mouse.y)
-                        if (!pressed)
+                        if (!pressed) {
+                            hoverF = polar(mouse.x, mouse.y).f
                             return
+                        }
                         let f = polar(mouse.x, mouse.y).f
                         // Pas de saut d'un bout à l'autre en passant par le haut
                         if (Math.abs(f - lastF) > 0.5)
@@ -968,17 +970,21 @@ ApplicationWindow {
                     onCanceled: win.endSeek()
                     onExited: onRing = false
                 }
-                // Poignée au bout de l'arc (au survol et pendant le geste) :
+                // Poignée : sous le curseur au survol (l'arc, lui, ne bouge
+                // qu'au clic), au bout de l'arc pendant le geste :
                 // rond plein du fond, dans l'épaisseur du trait, garni d'une
                 // grille de points de grip.
                 Rectangle {
                     id: knob
-                    readonly property real a: 2 * Math.PI * win.fraction
+                    readonly property real a: 2 * Math.PI * (seekArea.pressed ? win.fraction : seekArea.hoverF)
                     visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
                     width: dial.stroke * 0.82; height: width; radius: width / 2
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
                     y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
                     color: theme.bg
+                    // Fin contour : visible aussi sur la piste grise
+                    border.width: 1
+                    border.color: theme.muted
                     // Grille carrée de points de 3 px, comme la poignée des
                     // étapes (2 × 2 si la poignée est petite)
                     Grid {
