@@ -1204,7 +1204,8 @@ ApplicationWindow {
                             // Petit anneau étroit : forme courte « 1/4 »
                             text: totalRing.width < 110 ? win.cycleText(true) : win.cycleText()
                             color: theme.text
-                            font.pixelSize: Math.max(9, totalRing.width * 0.1)
+                            // (forme courte : plus grande, elle tient quand même)
+                            font.pixelSize: Math.max(11, totalRing.width * (totalRing.width < 110 ? 0.13 : 0.1))
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter
@@ -1217,7 +1218,7 @@ ApplicationWindow {
                                     return b < 0 ? "" : totalRing.width < 110 ? "Bloc " + (b + 1) + "/" + blockModel.count
                                                                               : "Bloc " + (b + 1) + " sur " + blockModel.count }
                             color: theme.text
-                            font.pixelSize: Math.max(8, totalRing.width * 0.08)   // moins regardé : plus petit
+                            font.pixelSize: Math.max(9, totalRing.width * (totalRing.width < 110 ? 0.1 : 0.08))   // moins regardé : plus petit
                         }
                     }
 
