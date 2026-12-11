@@ -508,7 +508,6 @@ ApplicationWindow {
                                        "six", "sept", "huit", "neuf", "dix"]
     function roundText(b, r) {
         const n = blockRounds(b)
-        if (n > 1 && r >= n) return "Dernière répétition."
         return r + " sur " + n + "."
     }
 
@@ -677,6 +676,11 @@ ApplicationWindow {
             Item {
                 id: dial
                 Layout.fillWidth: true
+                // Fenêtre large : haut du grand anneau au niveau du haut des
+                // lettres du titre de la séance (même marge au-dessus).
+                Layout.topMargin: win.wide ? Math.max(0, Math.round(sessionHeader.y + sessionTitle.y
+                    + sessionTitle.baselineOffset + titleMetrics.tightBoundingRect("S").y)) : 0
+                FontMetrics { id: titleMetrics; font: sessionTitle.font }
                 Layout.fillHeight: true
                 Layout.minimumHeight: 180
                 Layout.maximumHeight: geom(fitSize(width, 1e6)).bottom
@@ -795,7 +799,8 @@ ApplicationWindow {
                 // sur le petit anneau
                 Row {
                     x: totalRing.x + totalRing.width - width
-                    y: 0
+                    // Fenêtre large : sur la ligne du titre de la séance
+                    y: win.wide ? sessionHeader.y + (sessionHeader.height - height) / 2 - dial.Layout.topMargin : 0
                     spacing: 6
                     z: 2
 
@@ -1114,9 +1119,11 @@ ApplicationWindow {
 
             // ---- Séance : nom, ouverture, enregistrement --------------------
             RowLayout {
+                id: sessionHeader
                 Layout.fillWidth: true
                 spacing: 4
                 Label {
+                    id: sessionTitle
                     Layout.fillWidth: true
                     Layout.leftMargin: 8
                     text: settings.sessionName !== "" ? settings.sessionName : "Séance sans nom"
