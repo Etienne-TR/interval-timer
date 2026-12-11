@@ -723,10 +723,10 @@ ApplicationWindow {
     function nextText() {
         if (phase === "done") return ""
         const n = nextStep()
-        if (!n) return "Ensuite : fin"
+        if (!n) return "→ Fin"
         const name = blockModel.get(n.b).name
         const showBlock = multiBlock && name !== "" && n.b !== (phase === "idle" ? nextPlayable(0) : block)
-        return "Ensuite : " + (showBlock ? name + " · " : "") + n.label
+        return "→ " + (showBlock ? name + " · " : "") + n.label
     }
 
     function cycleText() {
