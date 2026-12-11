@@ -909,27 +909,26 @@ ApplicationWindow {
                     }
                     // Étape suivante : « → Travail », dans la couleur de son
                     // type mais atténuée (plus petite, estompée) pour ne
-                    // pas concurrencer l'étape en cours
-                    RowLayout {
+                    // pas concurrencer l'étape en cours. Le nom seul est
+                    // centré ; la flèche est posée à sa gauche.
+                    Label {
                         id: nextLine
                         readonly property var step: win.nextStep()
-                        readonly property real fontSize: Math.max(13, dial.size * 0.056)
-                        opacity: 0.6
                         Layout.alignment: Qt.AlignHCenter
+                        Layout.maximumWidth: dial.size * 0.6
                         visible: win.phase !== "done"
-                        spacing: fontSize * 0.4
+                        opacity: 0.6
+                        elide: Text.ElideRight
+                        text: win.nextText()
+                        color: step ? win.colorOf(step.type) : theme.muted
+                        font.pixelSize: Math.max(13, dial.size * 0.056)
                         Label {
+                            anchors.right: parent.left
+                            anchors.rightMargin: parent.font.pixelSize * 0.4
+                            anchors.baseline: parent.baseline
                             text: "→"
                             color: theme.muted
-                            font.pixelSize: nextLine.fontSize
-                        }
-                        Label {
-                            // (place laissée par la flèche)
-                            Layout.maximumWidth: dial.size * 0.75 - nextLine.fontSize * 2
-                            elide: Text.ElideRight
-                            text: win.nextText()
-                            color: nextLine.step ? win.colorOf(nextLine.step.type) : theme.muted
-                            font.pixelSize: nextLine.fontSize
+                            font.pixelSize: parent.font.pixelSize
                         }
                     }
                 }
