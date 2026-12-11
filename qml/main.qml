@@ -109,7 +109,7 @@ ApplicationWindow {
         property string colorRest: ""
     }
 
-    // Séance = suite de blocs { name, rounds (0 = sans fin), steps }, chaque
+    // Séance = suite de blocs { name, rounds (1 à 99), steps }, chaque
     // bloc ayant sa liste d'étapes { label, type, seconds }.
     ListModel { id: blockModel }
 
@@ -137,7 +137,7 @@ ApplicationWindow {
             }
             steps.push({ label: "Récupération", type: "rest", seconds: rest })
         }
-        return [{ name: "Circuit", rounds: Number(old("rounds", 4)), steps: steps }]
+        return [{ name: "Circuit", rounds: Number(old("rounds", 4)) || 1, steps: steps }]
     }
 
     function cleanStep(s) {
@@ -165,7 +165,8 @@ ApplicationWindow {
                 steps.push(cleanStep({ type: "work", seconds: 30 }))
             blockModel.append({
                 name: String(b.name ?? ""),
-                rounds: Math.max(0, Math.min(99, Number(b.rounds) || 0)),
+                // (anciens blocs « sans fin », à 0 : une répétition)
+                rounds: Math.max(1, Math.min(99, Number(b.rounds) || 1)),
                 steps: steps
             })
         }
@@ -245,9 +246,9 @@ ApplicationWindow {
         for (const b of list) {
             const steps = (b.steps || []).filter(s => s.seconds > 0)
             if (steps.length === 0) continue
-            if (!(b.rounds > 0)) return "sans fin"
+            const n = Math.max(1, Number(b.rounds) || 1)
             for (const s of steps)
-                sec += s.seconds * (s.type === "prep" ? 1 : b.rounds)
+                sec += s.seconds * (s.type === "prep" ? 1 : n)
         }
         return "≈ " + fmt(sec * 1000)
     }
@@ -286,11 +287,11 @@ ApplicationWindow {
         : phaseMs > 0 ? Math.max(0, Math.min(1, remainingMs / phaseMs)) : 0
     readonly property real elapsedMs: phase === "idle" ? 0
         : elapsedBaseMs + (phase === "run" ? Math.max(0, phaseMs - remainingMs) : 0)
-    // Temps total de la séance (-1 : sans fin).
+    // Temps total de la séance
     readonly property real totalMs: { editsVersion; return computeTotal() }
 
     function blockRounds(b) { return blockModel.get(b).rounds }
-    function isLastRoundOf(b, r) { const n = blockRounds(b); return n > 0 && r >= n }
+    function isLastRoundOf(b, r) { return r >= blockRounds(b) }
     function blockPlayable(b) {
         const steps = stepsOf(b)
         for (let i = 0; i < steps.count; i++)
@@ -331,10 +332,7 @@ ApplicationWindow {
         for (let b = 0; b < blockModel.count; b++) {
             if (!blockPlayable(b))
                 continue
-            const n = blockRounds(b)
-            if (n === 0)
-                return -1
-            for (let r = 1; r <= n; r++)
+            for (let r = 1; r <= blockRounds(b); r++)
                 for (const i of sequenceFor(b, r))
                     ms += stepsOf(b).get(i).seconds * 1000
         }
@@ -511,8 +509,7 @@ ApplicationWindow {
     function roundText(b, r) {
         const n = blockRounds(b)
         if (n > 1 && r >= n) return "Dernière répétition."
-        // « 1 sur 4 » ; sans fin, le numéro seul serait obscur : « Répétition 3 »
-        return n > 0 ? r + " sur " + n + "." : "Répétition " + r + "."
+        return r + " sur " + n + "."
     }
 
     // Toutes les phrases d'une séance, synthétisées à l'avance pour que
@@ -532,8 +529,7 @@ ApplicationWindow {
                     if (blk.steps.get(i).seconds > 0)
                         texts.push(win.stepText(blk.steps.get(i)))
                 if (blk.rounds !== 1) {
-                    const n = blk.rounds > 0 ? blk.rounds : 20
-                    for (let r = 1; r <= Math.min(n, 30); r++)
+                    for (let r = 1; r <= blk.rounds; r++)
                         texts.push(win.roundText(b, r))
                 }
             }
@@ -625,7 +621,6 @@ ApplicationWindow {
         const ss = (r < 10 ? "0" : "") + r
         return h > 0 ? h + ":" + (m < 10 ? "0" : "") + m + ":" + ss : m + ":" + ss
     }
-    function roundsLabel(n) { return n === 0 ? "∞" : String(n) }
 
     function centerLabel() {
         // Avant le départ : l'étape qui démarrera (en gris).
@@ -638,10 +633,10 @@ ApplicationWindow {
         if (phase === "idle") {
             if (multiBlock) return blockModel.count + " blocs"
             const n = blockModel.count ? blockRounds(0) : 0
-            return n > 0 ? n + (n > 1 ? " répétitions" : " répétition") : "Répétitions sans fin"
+            return n + (n > 1 ? " répétitions" : " répétition")
         }
         const n = blockRounds(block)
-        const rep = "Répétition " + round + (n > 0 ? " sur " + n : "")
+        const rep = "Répétition " + round + " sur " + n
         const name = blockModel.get(block).name
         return multiBlock && name !== "" ? name + " · " + rep : rep
     }
@@ -971,15 +966,14 @@ ApplicationWindow {
                         spacing: 0
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            // Séance sans fin : pas de reste, le temps écoulé
-                            text: win.fmt(win.totalMs < 0 ? win.elapsedMs : totalRing.remainingMs)
+                            text: win.fmt(totalRing.remainingMs)
                             color: theme.text
                             font.pixelSize: Math.max(12, totalRing.width * 0.2)
                             font.features: { "tnum": 1 }
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: win.totalMs < 0 ? "sans fin" : "sur " + win.fmt(win.totalMs)
+                            text: "sur " + win.fmt(win.totalMs)
                             color: theme.muted
                             font.pixelSize: Math.max(9, totalRing.width * 0.11)
                             font.features: { "tnum": 1 }
@@ -987,8 +981,7 @@ ApplicationWindow {
                     }
 
                     ToolTip.visible: totalHover.hovered
-                    ToolTip.text: win.totalMs < 0 ? "Temps écoulé de la séance (sans fin)"
-                                                  : "Temps restant de la séance, sur le temps total"
+                    ToolTip.text: "Temps restant de la séance, sur le temps total"
                     ToolTip.delay: 600
                     HoverHandler { id: totalHover }
                 }
@@ -1207,7 +1200,7 @@ ApplicationWindow {
                                         Layout.fillWidth: true
                                     }
                                     Label {
-                                        text: "× " + win.roundsLabel(blockItem.rounds)
+                                        text: "× " + blockItem.rounds
                                         color: theme.text
                                         font.pixelSize: 15
                                         font.weight: Font.DemiBold
@@ -1701,25 +1694,18 @@ ApplicationWindow {
                 spacing: 10
                 SpinBox {
                     id: roundsSpin
-                    from: 0
+                    from: 1
                     to: 99
                     editable: true
                     implicitWidth: 150
                     font.pixelSize: 15
-                    textFromValue: (v) => win.roundsLabel(v)
-                    valueFromText: (t) => t === "∞" ? 0 : (parseInt(t, 10) || 0)
-                    validator: RegularExpressionValidator { regularExpression: /^(\d{1,2}|∞)$/ }
+                    validator: RegularExpressionValidator { regularExpression: /^\d{1,2}$/ }
                     function commit() {
                         if (contentItem && contentItem.text !== undefined)
-                            value = valueFromText(contentItem.text, locale)
+                            value = Math.max(1, valueFromText(contentItem.text, locale))
                     }
                     Keys.onReturnPressed: blockEditor.save()
                     Keys.onEnterPressed: blockEditor.save()
-                }
-                Label {
-                    text: roundsSpin.value === 0 ? "sans fin" : ""
-                    color: theme.muted
-                    font.pixelSize: 13
                 }
             }
 
