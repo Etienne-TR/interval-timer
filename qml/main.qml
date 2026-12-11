@@ -1502,7 +1502,8 @@ ApplicationWindow {
                             // Clic : édition du bloc.
                             Rectangle {
                                 Layout.fillWidth: true
-                                implicitHeight: 36
+                                // Nom long : sur deux lignes (voir blockName)
+                                implicitHeight: Math.max(36, blockName.implicitHeight + 14)
                                 radius: 6
                                 color: headMouse.containsMouse ? theme.hover : "transparent"
                                 MouseArea {
@@ -1517,6 +1518,9 @@ ApplicationWindow {
                                     anchors.leftMargin: 8
                                     anchors.rightMargin: 8
                                     Label {
+                                        id: blockName
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: 2
                                         text: blockItem.name !== "" ? blockItem.name : "Bloc " + (blockItem.index + 1)
                                         color: win.phase === "run" && win.block === blockItem.index ? theme.text : theme.muted
                                         font.pixelSize: 13
