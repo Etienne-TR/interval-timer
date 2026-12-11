@@ -1147,24 +1147,14 @@ ApplicationWindow {
                     ColumnLayout {
                         anchors.centerIn: parent
                         spacing: 0
-                        // Temps restant / total, puis la répétition (et le bloc
-                        // s'il y en a plusieurs)
-                        Row {
+                        // Temps restant, puis la répétition (et le bloc s'il y
+                        // en a plusieurs). Le total : dans l'infobulle.
+                        Label {
                             Layout.alignment: Qt.AlignHCenter
-                            Label {
-                                id: totalLeft
-                                text: win.fmt(totalRing.remainingMs)
-                                color: theme.text
-                                font.pixelSize: Math.max(12, totalRing.width * 0.17)
-                                font.features: { "tnum": 1 }
-                            }
-                            Label {
-                                anchors.baseline: totalLeft.baseline
-                                text: " / " + win.fmt(win.totalMs)
-                                color: theme.muted
-                                font.pixelSize: Math.max(9, totalRing.width * 0.1)
-                                font.features: { "tnum": 1 }
-                            }
+                            text: win.fmt(totalRing.remainingMs)
+                            color: theme.text
+                            font.pixelSize: Math.max(12, totalRing.width * 0.2)
+                            font.features: { "tnum": 1 }
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter
@@ -1188,7 +1178,7 @@ ApplicationWindow {
                     }
 
                     ToolTip.visible: totalHover.hovered
-                    ToolTip.text: "Temps restant de la séance, sur le temps total ; répétition du bloc"
+                    ToolTip.text: "Temps restant de la séance (total " + win.fmt(win.totalMs) + ") ; répétition du bloc"
                     ToolTip.delay: 600
                     HoverHandler { id: totalHover }
                 }

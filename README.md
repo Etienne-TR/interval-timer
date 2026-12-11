@@ -22,8 +22,8 @@ début de chaque phase.
 - Fenêtre large (≥ 760 px) : minuteur à gauche, blocs à droite ; fenêtre
   étroite : l'un au-dessus de l'autre.
 - Grand anneau : l'étape en cours, son temps restant et l'étape suivante
-  (« Ensuite : Récupération »). Petit anneau à côté : temps restant / temps
-  total de la séance, répétition en cours du bloc (« Rép. 2 sur 4 ») et,
+  (« Ensuite : Récupération »). Petit anneau à côté : temps restant de la
+  séance (le total dans l'infobulle), répétition en cours du bloc (« Rép. 2 sur 4 ») et,
   s'il y a plusieurs blocs, le nom du bloc.
 - Interface aux couleurs du thème du système (palette Qt, par exemple celle
   de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
