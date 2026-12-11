@@ -969,28 +969,25 @@ ApplicationWindow {
                     onExited: onRing = false
                 }
                 // Poignée au bout de l'arc (au survol et pendant le geste) :
-                // rond plein du fond, cerclé de la couleur de l'étape, avec
-                // trois traits de grip dans le sens de l'anneau.
+                // rond plein du fond, dans l'épaisseur du trait, avec six
+                // points de grip comme la poignée des étapes de la liste.
                 Rectangle {
                     id: knob
                     readonly property real a: 2 * Math.PI * win.fraction
+                    readonly property real dot: Math.max(2, width * 0.13)
                     visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
-                    width: dial.stroke * 1.15; height: width; radius: width / 2
+                    width: dial.stroke * 0.82; height: width; radius: width / 2
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
                     y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
-                    rotation: win.fraction * 360
                     color: theme.bg
-                    border.width: 2
-                    border.color: win.phaseColor
-                    Row {
+                    Grid {
                         anchors.centerIn: parent
-                        spacing: knob.width * 0.1
+                        columns: 2
+                        spacing: knob.dot * 0.9
                         Repeater {
-                            model: 3
+                            model: 6
                             Rectangle {
-                                width: 1.5
-                                height: knob.width * 0.38
-                                radius: 0.75
+                                width: knob.dot; height: width; radius: width / 2
                                 color: theme.muted
                             }
                         }
