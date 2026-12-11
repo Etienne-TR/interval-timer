@@ -848,8 +848,6 @@ ApplicationWindow {
                         color: win.phase === "idle" ? theme.muted : win.phaseColor
                         font.pixelSize: Math.max(14, dial.size * 0.07)
                         font.weight: Font.DemiBold
-                        font.capitalization: Font.AllUppercase
-                        font.letterSpacing: 2
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
