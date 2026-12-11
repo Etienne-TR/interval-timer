@@ -924,8 +924,8 @@ ApplicationWindow {
 
                 // Cliquer ou glisser sur l'anneau : régler le temps restant
                 // (l'arc et le grand chiffre suivent le geste). Seule la
-                // couronne réagit ; au survol, un point suit le curseur pour
-                // montrer où le temps sera réglé.
+                // couronne réagit ; au survol, un point marque le bout de
+                // l'arc.
                 MouseArea {
                     id: seekArea
                     anchors.fill: mainRing
@@ -934,7 +934,6 @@ ApplicationWindow {
                     preventStealing: true
                     property bool onRing: false
                     property real lastF: 0
-                    property real hoverF: 0     // position du curseur sur l'anneau
                     cursorShape: onRing || pressed ? Qt.PointingHandCursor : Qt.ArrowCursor
                     function polar(mx, my) {
                         const dx = mx - width / 2, dy = my - height / 2
@@ -948,10 +947,8 @@ ApplicationWindow {
                     }
                     onPositionChanged: (mouse) => {
                         onRing = hit(mouse.x, mouse.y)
-                        if (!pressed) {
-                            hoverF = polar(mouse.x, mouse.y).f
+                        if (!pressed)
                             return
-                        }
                         let f = polar(mouse.x, mouse.y).f
                         // Pas de saut d'un bout à l'autre en passant par le haut
                         if (Math.abs(f - lastF) > 0.5)
@@ -971,11 +968,10 @@ ApplicationWindow {
                     onCanceled: win.endSeek()
                     onExited: onRing = false
                 }
-                // Point : sous le curseur au survol, au bout de l'arc pendant
-                // le geste. Couleur de l'étape cerclée du fond, visible sur
-                // l'arc comme sur la piste grise.
+                // Point au bout de l'arc (au survol et pendant le geste).
+                // Couleur de l'étape cerclée du fond.
                 Rectangle {
-                    readonly property real a: 2 * Math.PI * (seekArea.pressed ? win.fraction : seekArea.hoverF)
+                    readonly property real a: 2 * Math.PI * win.fraction
                     visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
                     width: dial.stroke * 0.8; height: width; radius: width / 2
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
