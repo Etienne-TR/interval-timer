@@ -970,12 +970,11 @@ ApplicationWindow {
                 Rectangle {
                     readonly property real a: 2 * Math.PI * win.fraction
                     visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
-                    width: dial.stroke * 1.5; height: width; radius: width / 2
+                    // Point clair posé dans le bout de l'arc, sans dépasser
+                    width: dial.stroke * 0.55; height: width; radius: width / 2
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
                     y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
-                    color: win.phaseColor
-                    border.width: 3
-                    border.color: theme.bg
+                    color: theme.bg
                 }
 
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
@@ -1116,7 +1115,7 @@ ApplicationWindow {
                     width: dial.small
                     height: dial.small
 
-                    readonly property real stroke: Math.max(4, width * 0.06)
+                    readonly property real stroke: Math.max(3, width * 0.045)
                     readonly property real radius: (width - stroke) / 2
                     // Comme le grand anneau : l'arc montre ce qui reste
                     readonly property real remainingMs: Math.max(0, win.totalMs - win.elapsedMs)
@@ -1136,7 +1135,7 @@ ApplicationWindow {
                             }
                         }
                         ShapePath {
-                            strokeColor: theme.text
+                            strokeColor: theme.muted   // discret : ne concurrence pas le grand anneau
                             strokeWidth: totalRing.stroke
                             fillColor: "transparent"
                             capStyle: ShapePath.RoundCap
