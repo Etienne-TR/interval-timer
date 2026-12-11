@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Dialogs
 import QtMultimedia
 import QtCore
 
@@ -16,10 +17,12 @@ ApplicationWindow {
     color: theme.bg
 
     // ---- Couleurs ------------------------------------------------------------
-    // Couleurs neutres tirées du thème du système (sous Noctalia :
+    // Interface : couleurs du thème du système (sous Noctalia :
     // ~/.config/kdeglobals, lu par Qt via le thème « kde », mis à jour en
-    // direct). Les couleurs de type gardent leur sens ; une variante plus
-    // foncée est prise sur fond clair pour rester lisible.
+    // direct), neutres tirées du fond et du texte, accent pour les boutons
+    // principaux. Types d'étape : couleurs fixes, indépendantes du thème,
+    // réglables dans les paramètres (par défaut, une variante plus foncée
+    // sur fond clair pour rester lisible).
     SystemPalette { id: sys; colorGroup: SystemPalette.Active }
     function mix(a, b, t) {
         return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
@@ -37,26 +40,23 @@ ApplicationWindow {
         readonly property color muted: win.mix(text, bg, 0.42)
         readonly property color danger: dark ? "#f87171" : "#dc2626"
 
-        // Couleurs de type tirées de l'accent du thème (couleur de
-        // sélection) : le travail prend sa teinte, les trois autres types
-        // tournent d'un quart de tour chacun. Saturation et luminosité sont
-        // bornées pour rester lisibles sur le fond. Accent gris : palette fixe.
+        // Accent du thème (couleur de sélection) : boutons principaux
         readonly property color accent: sys.highlight
-        readonly property bool accentUsable: accent.hslHue >= 0 && accent.hslSaturation > 0.15
-        readonly property real typeSat: Math.max(0.55, Math.min(0.85, accent.hslSaturation))
-        readonly property real typeLight: dark ? Math.max(0.60, Math.min(0.70, accent.hslLightness))
-                                               : Math.max(0.36, Math.min(0.46, accent.hslLightness))
-        function fromAccent(turn, fallbackDark, fallbackLight) {
-            if (!accentUsable)
-                return dark ? fallbackDark : fallbackLight
-            return Qt.hsla((accent.hslHue + turn) % 1, typeSat, typeLight, 1)
+        readonly property color onAccent: sys.highlightedText
+
+        // Couleurs de type : réglage, sinon couleur par défaut
+        function typeColor(custom, fallbackDark, fallbackLight) {
+            return custom !== "" ? custom : dark ? fallbackDark : fallbackLight
         }
-        readonly property color work: fromAccent(0, "#4ade80", "#16a34a")
-        readonly property color trans: fromAccent(0.25, "#c084fc", "#9333ea")
-        readonly property color rest: fromAccent(0.5, "#60a5fa", "#2563eb")
-        readonly property color prep: fromAccent(0.75, "#fbbf24", "#d97706")
-        // Texte posé sur une couleur de type (bouton Lecture, bouton principal)
-        readonly property color onAccent: dark ? "#1e2127" : "#ffffff"
+        readonly property color work: typeColor(settings.colorWork, "#4ade80", "#16a34a")
+        readonly property color trans: typeColor(settings.colorTrans, "#c084fc", "#9333ea")
+        readonly property color rest: typeColor(settings.colorRest, "#60a5fa", "#2563eb")
+        readonly property color prep: typeColor(settings.colorPrep, "#fbbf24", "#d97706")
+        // Picto ou texte posé sur une couleur : foncé sur couleur claire
+        function onColor(c) {
+            const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+            return l > 0.5 ? "#1e2127" : "#ffffff"
+        }
     }
 
     // Couleurs des contrôles (style Basic) : champs et compteurs.
@@ -68,8 +68,8 @@ ApplicationWindow {
         text: theme.text
         button: theme.track
         buttonText: theme.text
-        highlight: theme.work
-        highlightedText: theme.bg
+        highlight: theme.accent
+        highlightedText: theme.onAccent
         placeholderText: theme.muted
         light: theme.surface
         midlight: theme.surface
@@ -102,6 +102,11 @@ ApplicationWindow {
         property string library: ""    // séances enregistrées : [{ name, blocks }], en JSON
         property bool voice: true      // annonces vocales
         property bool sounds: true     // bips de début d'étape et de fin
+        // Couleurs de type choisies ("" : couleur par défaut)
+        property string colorPrep: ""
+        property string colorWork: ""
+        property string colorTrans: ""
+        property string colorRest: ""
     }
 
     // Séance = suite de blocs { name, rounds (0 = sans fin), steps }, chaque
@@ -790,8 +795,8 @@ ApplicationWindow {
                     }
                 }
 
-                // Bips et voix : deux pictos en haut, alignés à droite sur le
-                // petit anneau
+                // Bips, voix et paramètres : pictos en haut, alignés à droite
+                // sur le petit anneau
                 Row {
                     x: totalRing.x + totalRing.width - width
                     y: 0
@@ -882,6 +887,38 @@ ApplicationWindow {
                                 strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                                 startX: 8; startY: 8
                                 PathLine { x: 28; y: 28 }
+                            }
+                        }
+                    }
+
+                    IconToggle {
+                        tip: "Paramètres"
+                        onFlipped: settingsDialog.open()
+                        // Engrenage : anneau et huit dents
+                        Shape {
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+                            ShapePath {
+                                strokeColor: theme.text
+                                strokeWidth: 1.8; fillColor: "transparent"
+                                startX: 23.5; startY: 18
+                                PathArc { x: 12.5; y: 18; radiusX: 5.5; radiusY: 5.5 }
+                                PathArc { x: 23.5; y: 18; radiusX: 5.5; radiusY: 5.5 }
+                            }
+                            ShapePath {
+                                strokeColor: theme.text
+                                strokeWidth: 3.2; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                PathSvg {
+                                    path: {
+                                        let d = ""
+                                        for (let k = 0; k < 8; k++) {
+                                            const a = k * Math.PI / 4
+                                            d += "M " + (18 + 7.5 * Math.cos(a)) + " " + (18 + 7.5 * Math.sin(a))
+                                               + " L " + (18 + 9.5 * Math.cos(a)) + " " + (18 + 9.5 * Math.sin(a)) + " "
+                                        }
+                                        return d
+                                    }
+                                }
                             }
                         }
                     }
@@ -1013,7 +1050,7 @@ ApplicationWindow {
                                 visible: !win.running
                                 preferredRendererType: Shape.CurveRenderer
                                 ShapePath {
-                                    strokeColor: "transparent"; fillColor: theme.onAccent
+                                    strokeColor: "transparent"; fillColor: theme.onColor(win.phaseColor)
                                     startX: 33; startY: 26
                                     PathLine { x: 56; y: 40 }
                                     PathLine { x: 33; y: 54 }
@@ -1025,8 +1062,8 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 visible: win.running
                                 spacing: 8
-                                Rectangle { width: 7; height: 26; radius: 2; color: theme.onAccent }
-                                Rectangle { width: 7; height: 26; radius: 2; color: theme.onAccent }
+                                Rectangle { width: 7; height: 26; radius: 2; color: theme.onColor(win.phaseColor) }
+                                Rectangle { width: 7; height: 26; radius: 2; color: theme.onColor(win.phaseColor) }
                             }
                         }
                     }
@@ -1394,19 +1431,24 @@ ApplicationWindow {
         }
         background: Rectangle {
             radius: 6
-            color: fb.primary ? (fb.down ? Qt.darker(theme.work, 1.2) : fb.hovered ? Qt.lighter(theme.work, 1.1) : theme.work)
+            color: fb.primary ? (fb.down ? Qt.darker(theme.accent, 1.2) : fb.hovered ? Qt.lighter(theme.accent, 1.1) : theme.accent)
                  : fb.down ? theme.track : fb.hovered ? theme.hover : "transparent"
         }
     }
 
-    // Fenêtre modale commune (fond, voile, position).
+    // Fenêtre modale commune (fond, voile, position). Un clic à côté la
+    // ferme, sauf juste après l'ouverture : le second clic d'un double-clic
+    // (sur une étape, un bloc) ne la referme pas.
     component ModalPopup: Popup {
+        id: mp
         modal: true
         focus: true
         anchors.centerIn: Overlay.overlay
         width: Math.min(win.width - 40, 400)
         padding: 20
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onAboutToShow: justOpened.restart()
+        Timer { id: justOpened; interval: 500 }
+        closePolicy: Popup.CloseOnEscape | (justOpened.running ? 0 : Popup.CloseOnPressOutside)
         Overlay.modal: Rectangle { color: "#99000000" }
         background: Rectangle { radius: 12; color: theme.surface }
     }
@@ -1855,5 +1897,121 @@ ApplicationWindow {
                 FlatButton { text: "Fermer"; onClicked: openDialog.close() }
             }
         }
+    }
+
+    // ---- Paramètres : couleurs des types ---------------------------------
+    // Un clic sur une pastille l'applique tout de suite ; « Autre… » ouvre
+    // le sélecteur de couleur ; « Par défaut » revient à la couleur d'origine.
+    readonly property var colorSettings: ({ prep: "colorPrep", work: "colorWork",
+                                            trans: "colorTrans", rest: "colorRest" })
+    readonly property var swatches: ["#ef4444", "#f97316", "#f59e0b", "#eab308",
+                                     "#84cc16", "#22c55e", "#14b8a6", "#06b6d4",
+                                     "#3b82f6", "#6366f1", "#a855f7", "#ec4899"]
+    function setTypeColor(k, c) { settings[colorSettings[k]] = c }
+    function customColor(k) { return settings[colorSettings[k]] }
+
+    ModalPopup {
+        id: settingsDialog
+        objectName: "settingsDialog"
+        width: Math.min(win.width - 40, 440)
+
+        contentItem: ColumnLayout {
+            spacing: 14
+
+            Label {
+                text: "Paramètres"
+                color: theme.text
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+            }
+
+            FieldLabel { text: "Couleurs des types d'étape" }
+
+            Repeater {
+                model: win.types
+                delegate: ColumnLayout {
+                    id: typeRow
+                    required property var modelData
+                    readonly property string key: modelData.key
+                    readonly property string custom: win.customColor(key)
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Rectangle { width: 12; height: 12; radius: 6; color: win.colorOf(typeRow.key) }
+                        Label {
+                            Layout.fillWidth: true
+                            text: typeRow.modelData.name
+                            color: theme.text
+                            font.pixelSize: 15
+                        }
+                        FlatButton {
+                            implicitHeight: 28
+                            text: "Autre…"
+                            tint: theme.muted
+                            onClicked: {
+                                colorPicker.typeKey = typeRow.key
+                                colorPicker.selectedColor = win.colorOf(typeRow.key)
+                                colorPicker.open()
+                            }
+                        }
+                        FlatButton {
+                            implicitHeight: 28
+                            text: "Par défaut"
+                            tint: theme.muted
+                            enabled: typeRow.custom !== ""
+                            onClicked: win.setTypeColor(typeRow.key, "")
+                        }
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 20
+                        spacing: 6
+                        Repeater {
+                            model: win.swatches
+                            delegate: Rectangle {
+                                id: sw
+                                required property string modelData
+                                readonly property bool selected: typeRow.custom.toLowerCase() === modelData
+                                width: 24; height: 24; radius: 12
+                                color: modelData
+                                border.width: selected ? 2.5 : swMouse.containsMouse ? 1.5 : 0
+                                border.color: theme.text
+                                MouseArea {
+                                    id: swMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.setTypeColor(typeRow.key, sw.modelData)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                FlatButton {
+                    text: "Tout par défaut"
+                    tint: theme.muted
+                    enabled: win.types.some(t => win.customColor(t.key) !== "")
+                    onClicked: win.types.forEach(t => win.setTypeColor(t.key, ""))
+                }
+                Item { Layout.fillWidth: true }
+                FlatButton { text: "Fermer"; primary: true; onClicked: settingsDialog.close() }
+            }
+        }
+    }
+
+    ColorDialog {
+        id: colorPicker
+        property string typeKey: "work"
+        title: "Couleur : " + win.typeName(typeKey)
+        onAccepted: win.setTypeColor(typeKey, String(selectedColor))
     }
 }

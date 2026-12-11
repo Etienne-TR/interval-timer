@@ -6,7 +6,7 @@ début de chaque phase.
 
 - Une séance est une suite de blocs, chacun avec son nom, son nombre de
   répétitions (0 = sans fin) et sa liste d'étapes. Un clic sur l'en-tête d'un
-  bloc ou sur une étape ouvre son édition ; « Ajouter une
+  bloc ou sur une étape (simple ou double clic) ouvre son édition ; « Ajouter une
   étape » et « Ajouter un bloc » en créent ; une étape se déplace dans son
   bloc en glissant sa ligne.
 - Étape : libellé, type (préparation, travail, transition, récupération),
@@ -23,12 +23,13 @@ début de chaque phase.
   étroite : l'un au-dessus de l'autre.
 - Petit anneau à côté du grand : temps écoulé sur temps total de la séance ;
   répétition en cours du bloc (« Répétition 2 sur 4 ») ; signal de fin.
-- Couleurs prises dans le thème du système (palette Qt, par exemple celle
-  de Noctalia via kdeglobals) : neutres tirées du fond et du texte, couleurs
-  de type tirées de l'accent (travail = accent, les autres types à 90°,
-  180° et 270° de sa teinte).
-- Deux pictos en haut à droite du minuteur coupent ou activent les bips et
-  l'annonce vocale.
+- Interface aux couleurs du thème du système (palette Qt, par exemple celle
+  de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
+  pour les boutons principaux. Les couleurs des types d'étape, elles, ne
+  suivent pas le thème : fixes par défaut, réglables dans les paramètres.
+- Pictos en haut à droite du minuteur : bips, annonce vocale, paramètres
+  (engrenage : couleur de chaque type, au choix parmi douze pastilles ou
+  libre avec « Autre… », et retour aux couleurs par défaut).
 - Annonce vocale hors ligne (Piper, voix française « siwis ») : la
   répétition, puis le libellé de chaque étape ; décompte « dix … un » sur
   les dix dernières secondes de chaque étape. Les phrases sont
