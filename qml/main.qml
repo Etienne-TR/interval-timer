@@ -1178,7 +1178,7 @@ ApplicationWindow {
                     }
 
                     ToolTip.visible: totalHover.hovered
-                    ToolTip.text: "Temps restant de la séance (total " + win.fmt(win.totalMs) + ") ; répétition du bloc"
+                    ToolTip.text: "Temps restant de la séance ; répétition du bloc"
                     ToolTip.delay: 600
                     HoverHandler { id: totalHover }
                 }
@@ -1318,6 +1318,7 @@ ApplicationWindow {
                 Label {
                     id: sessionTitle
                     Layout.fillWidth: true
+                    Layout.maximumWidth: implicitWidth
                     Layout.leftMargin: 8
                     text: settings.sessionName !== "" ? settings.sessionName : "Séance sans nom"
                     color: settings.sessionName !== "" ? theme.text : theme.muted
@@ -1325,6 +1326,15 @@ ApplicationWindow {
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
+                // Durée totale de la séance
+                Label {
+                    Layout.leftMargin: 6
+                    text: win.fmt(win.totalMs)
+                    color: theme.muted
+                    font.pixelSize: 15
+                    font.features: { "tnum": 1 }
+                }
+                Item { Layout.fillWidth: true }
                 Label {
                     visible: settings.sessionName !== "" && !win.sessionSaved
                     text: "modifiée"
