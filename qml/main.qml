@@ -1566,7 +1566,7 @@ ApplicationWindow {
         property ListView list
 
         width: list ? list.width : 0
-        height: 44
+        height: 38
 
         // Étape en cours de lecture
         readonly property bool current: win.phase === "run" && win.block === blockIndex
@@ -1579,16 +1579,6 @@ ApplicationWindow {
             color: rowMouse.dragging ? theme.surface
                  : wrapper.current ? Qt.alpha(win.colorOf(wrapper.type), 0.12)
                  : rowMouse.containsMouse ? theme.hover : "transparent"
-
-            // Séparateur sous la ligne
-            Rectangle {
-                anchors.bottom: parent.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: 1
-                color: theme.line
-                visible: !rowMouse.dragging && wrapper.stepModel && wrapper.index < wrapper.stepModel.count - 1
-            }
 
             MouseArea {
                 id: rowMouse
