@@ -907,11 +907,12 @@ ApplicationWindow {
                         opacity: !win.running && win.phase === "run" ? 0.5 : 1
                         Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
-                    // Étape suivante : « → ● Travail » (pastille de son type)
+                    // Étape suivante : « → Travail », dans la couleur de son
+                    // type, à la taille du nom de l'étape en cours
                     RowLayout {
                         id: nextLine
                         readonly property var step: win.nextStep()
-                        readonly property real fontSize: Math.max(12, dial.size * 0.05)
+                        readonly property real fontSize: Math.max(14, dial.size * 0.07)
                         Layout.alignment: Qt.AlignHCenter
                         visible: win.phase !== "done"
                         spacing: fontSize * 0.4
@@ -920,16 +921,9 @@ ApplicationWindow {
                             color: theme.muted
                             font.pixelSize: nextLine.fontSize
                         }
-                        Rectangle {
-                            visible: nextLine.step !== null
-                            implicitWidth: nextLine.fontSize * 0.6
-                            implicitHeight: implicitWidth
-                            radius: implicitWidth / 2
-                            color: nextLine.step ? win.colorOf(nextLine.step.type) : "transparent"
-                        }
                         Label {
-                            // (place laissée par la flèche et la pastille)
-                            Layout.maximumWidth: dial.size * 0.75 - nextLine.fontSize * 3
+                            // (place laissée par la flèche)
+                            Layout.maximumWidth: dial.size * 0.75 - nextLine.fontSize * 2
                             elide: Text.ElideRight
                             text: win.nextText()
                             color: nextLine.step ? win.colorOf(nextLine.step.type) : theme.muted
