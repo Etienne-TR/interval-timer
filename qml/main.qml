@@ -880,7 +880,7 @@ ApplicationWindow {
                     }
                     ShapePath {
                         strokeColor: !mainRing.preview ? "transparent"
-                                   : seekArea.hoverF > win.fraction ? Qt.alpha(win.phaseColor, 0.4)
+                                   : seekArea.hoverF > win.fraction ? win.mix(win.phaseColor, theme.bg, 0.55)   // teinte pâle, opaque
                                    : win.mix(theme.track, theme.muted, 0.45)
                         strokeWidth: dial.stroke
                         fillColor: "transparent"
