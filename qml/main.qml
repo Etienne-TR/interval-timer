@@ -690,11 +690,6 @@ ApplicationWindow {
     }
 
     // ---- Textes ------------------------------------------------------------
-    // Bulle du grand anneau : « 4 s » sous une minute, sinon « 1:05 »
-    function fmtSeek(ms) {
-        const t = Math.round(ms / 1000)
-        return t < 60 ? t + " s" : fmt(t * 1000)
-    }
     function fmt(ms) {
         const s = Math.ceil(ms / 1000)
         const h = Math.floor(s / 3600)
@@ -1014,7 +1009,7 @@ ApplicationWindow {
                     Label {
                         id: tipText
                         anchors.centerIn: parent
-                        text: win.fmtSeek(seekTip.f * win.phaseMs)
+                        text: win.fmt(Math.round(seekTip.f * win.phaseMs / 1000) * 1000)   // comme au centre
                         color: theme.text
                         font.pixelSize: 17
                         font.weight: Font.DemiBold
