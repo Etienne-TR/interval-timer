@@ -907,20 +907,18 @@ ApplicationWindow {
                         opacity: !win.running && win.phase === "run" ? 0.5 : 1
                         Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
-                    // Étape suivante : « → Travail », dans la couleur de son
-                    // type mais atténuée (plus petite, estompée) pour ne
-                    // pas concurrencer l'étape en cours. Le nom seul est
-                    // centré ; la flèche est posée à sa gauche.
+                    // Étape suivante : « → Travail », en gris et plus petite,
+                    // pour ne pas concurrencer l'étape en cours (seule en
+                    // couleur). Le nom seul est centré ; la flèche est posée
+                    // à sa gauche.
                     Label {
                         id: nextLine
-                        readonly property var step: win.nextStep()
                         Layout.alignment: Qt.AlignHCenter
                         Layout.maximumWidth: dial.size * 0.6
                         visible: win.phase !== "done"
-                        opacity: 0.6
                         elide: Text.ElideRight
                         text: win.nextText()
-                        color: step ? win.colorOf(step.type) : theme.muted
+                        color: theme.muted
                         font.pixelSize: Math.max(13, dial.size * 0.056)
                         Label {
                             anchors.right: parent.left
