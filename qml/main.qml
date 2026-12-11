@@ -782,7 +782,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 // Fenêtre large : haut du grand anneau au niveau du haut des
                 // lettres du titre de la séance (même marge au-dessus).
-                Layout.topMargin: win.wide ? Math.max(0, Math.round(sessionHeader.y + sessionTitle.y
+                Layout.topMargin: win.wide ? Math.max(0, Math.round(sessionHeader.y + sessionTitleCol.y + sessionTitle.y
                     + sessionTitle.baselineOffset + titleMetrics.tightBoundingRect("S").y)) : 0
                 Layout.bottomMargin: Layout.topMargin
                 Layout.alignment: Qt.AlignTop
@@ -999,7 +999,7 @@ ApplicationWindow {
                 Row {
                     x: totalRing.x + totalRing.width - width
                     // Fenêtre large : sur la ligne du titre de la séance
-                    y: win.wide ? sessionHeader.y + (sessionHeader.height - height) / 2 - dial.Layout.topMargin : 0
+                    y: win.wide ? sessionHeader.y + (36 - height) / 2 - dial.Layout.topMargin : 0
                     spacing: 6
                     z: 2
 
@@ -1341,39 +1341,42 @@ ApplicationWindow {
                 id: sessionHeader
                 Layout.fillWidth: true
                 spacing: 4
-                Label {
-                    id: sessionTitle
+                // Nom de la séance ; dessous, en petit : durée totale et
+                // « modifiée ». Le nom est centré sur la hauteur des boutons.
+                ColumnLayout {
+                    id: sessionTitleCol
                     Layout.fillWidth: true
-                    Layout.maximumWidth: implicitWidth
+                    Layout.alignment: Qt.AlignTop
                     Layout.leftMargin: 8
-                    text: settings.sessionName !== "" ? settings.sessionName : "Séance sans nom"
-                    color: settings.sessionName !== "" ? theme.text : theme.muted
-                    font.pixelSize: 17
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-                // Durée totale de la séance
-                Label {
-                    Layout.leftMargin: 6
-                    text: win.fmt(win.totalMs)
-                    color: theme.muted
-                    font.pixelSize: 15
-                    font.features: { "tnum": 1 }
-                }
-                Item { Layout.fillWidth: true }
-                Label {
-                    visible: settings.sessionName !== "" && !win.sessionSaved
-                    text: "modifiée"
-                    color: theme.muted
-                    font.pixelSize: 13
-                    Layout.rightMargin: 4
+                    Layout.topMargin: Math.max(0, (36 - sessionTitle.height) / 2)
+                    spacing: 0
+                    Label {
+                        id: sessionTitle
+                        Layout.fillWidth: true
+                        text: settings.sessionName !== "" ? settings.sessionName : "Séance sans nom"
+                        color: settings.sessionName !== "" ? theme.text : theme.muted
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: win.fmt(win.totalMs)
+                              + (settings.sessionName !== "" && !win.sessionSaved ? " · modifiée" : "")
+                        color: theme.muted
+                        font.pixelSize: 13
+                        font.features: { "tnum": 1 }
+                        elide: Text.ElideRight
+                    }
                 }
                 FlatButton {
+                    Layout.alignment: Qt.AlignTop
                     text: "Ouvrir"
                     enabled: !win.sessionActive
                     onClicked: openDialog.open()
                 }
                 FlatButton {
+                    Layout.alignment: Qt.AlignTop
                     text: "Enregistrer"
                     onClicked: saveDialog.openWith(settings.sessionName)
                 }

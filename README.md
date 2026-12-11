@@ -17,8 +17,8 @@ début de chaque phase.
   nom (un nom déjà pris la remplace, après avertissement) ; « Ouvrir » liste
   les séances enregistrées, avec leur durée ; un clic en remplace la séance
   affichée, « × » puis « Supprimer » en retire une. Le nom de la séance est
-  affiché au-dessus des blocs, suivi de « modifiée » si elle a changé depuis
-  son enregistrement.
+  affiché au-dessus des blocs ; dessous, en petit, sa durée totale et
+  « modifiée » si elle a changé depuis son enregistrement.
 - Fenêtre large (≥ 760 px) : minuteur à gauche, blocs à droite ; fenêtre
   étroite : l'un au-dessus de l'autre.
 - Grand anneau : l'étape en cours, son temps restant et l'étape suivante
