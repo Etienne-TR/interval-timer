@@ -908,11 +908,13 @@ ApplicationWindow {
                         Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
                     // Étape suivante : « → Travail », dans la couleur de son
-                    // type, à la taille du nom de l'étape en cours
+                    // type mais atténuée (plus petite, estompée) pour ne
+                    // pas concurrencer l'étape en cours
                     RowLayout {
                         id: nextLine
                         readonly property var step: win.nextStep()
-                        readonly property real fontSize: Math.max(14, dial.size * 0.07)
+                        readonly property real fontSize: Math.max(13, dial.size * 0.056)
+                        opacity: 0.6
                         Layout.alignment: Qt.AlignHCenter
                         visible: win.phase !== "done"
                         spacing: fontSize * 0.4

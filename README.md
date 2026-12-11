@@ -22,7 +22,7 @@ début de chaque phase.
 - Fenêtre large (≥ 760 px) : minuteur à gauche, blocs à droite ; fenêtre
   étroite : l'un au-dessus de l'autre.
 - Grand anneau : l'étape en cours, son temps restant et l'étape suivante
-  (« → Récupération », dans la couleur de son type). Petit anneau à côté : temps restant de la
+  (« → Récupération », dans la couleur de son type, atténuée). Petit anneau à côté : temps restant de la
   séance (sa durée totale est à côté de son nom), répétition en cours du bloc (« Rép. 2 sur 4 ») et,
   s'il y a plusieurs blocs, le nom du bloc.
 - Interface aux couleurs du thème du système (palette Qt, par exemple celle
