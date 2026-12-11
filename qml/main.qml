@@ -511,7 +511,8 @@ ApplicationWindow {
     function roundText(b, r) {
         const n = blockRounds(b)
         if (n > 1 && r >= n) return "Dernière répétition."
-        return n > 0 ? "Répétition " + r + " sur " + n + "." : "Répétition " + r + "."
+        // « 1 sur 4 » ; sans fin, le numéro seul serait obscur : « Répétition 3 »
+        return n > 0 ? r + " sur " + n + "." : "Répétition " + r + "."
     }
 
     // Toutes les phrases d'une séance, synthétisées à l'avance pour que
