@@ -1160,6 +1160,9 @@ ApplicationWindow {
                             Layout.alignment: Qt.AlignHCenter
                             text: win.fmt(totalRing.remainingMs)
                             color: theme.text
+                            // Estompé en pause, comme le grand chiffre
+                            opacity: !win.running && win.phase === "run" ? 0.5 : 1
+                            Behavior on opacity { NumberAnimation { duration: 150 } }
                             font.pixelSize: Math.max(12, totalRing.width * 0.2)
                             font.features: { "tnum": 1 }
                         }
