@@ -1341,8 +1341,8 @@ ApplicationWindow {
                 id: sessionHeader
                 Layout.fillWidth: true
                 spacing: 4
-                // Nom de la séance ; dessous, en petit : durée totale et
-                // « modifiée ». Le nom est centré sur la hauteur des boutons.
+                // Nom de la séance ; dessous, en petit : durée totale. Le nom
+                // est centré sur la hauteur des boutons.
                 ColumnLayout {
                     id: sessionTitleCol
                     Layout.fillWidth: true
@@ -1359,29 +1359,12 @@ ApplicationWindow {
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
-                    // Durée totale, puis l'étiquette « modifiée »
-                    RowLayout {
-                        spacing: 8
-                        Label {
-                            text: win.fmt(win.totalMs)
-                            color: theme.muted
-                            font.pixelSize: 13
-                            font.features: { "tnum": 1 }
-                        }
-                        Rectangle {
-                            visible: settings.sessionName !== "" && !win.sessionSaved
-                            implicitWidth: modifiedText.implicitWidth + 12
-                            implicitHeight: modifiedText.implicitHeight + 2
-                            radius: height / 2
-                            color: theme.track
-                            Label {
-                                id: modifiedText
-                                anchors.centerIn: parent
-                                text: "modifiée"
-                                color: theme.text
-                                font.pixelSize: 11
-                            }
-                        }
+                    // Durée totale
+                    Label {
+                        text: win.fmt(win.totalMs)
+                        color: theme.muted
+                        font.pixelSize: 13
+                        font.features: { "tnum": 1 }
                     }
                 }
                 // Ouvrir (dossier) et enregistrer (disquette) : pictos
@@ -1409,9 +1392,21 @@ ApplicationWindow {
                     }
                 }
                 IconToggle {
+                    id: saveBtn
+                    // Séance modifiée depuis son enregistrement : pastille
+                    readonly property bool unsaved: settings.sessionName !== "" && !win.sessionSaved
                     Layout.alignment: Qt.AlignTop
-                    tip: "Enregistrer la séance"
+                    tip: unsaved ? "Enregistrer la séance (modifiée)" : "Enregistrer la séance"
                     onFlipped: saveDialog.openWith(settings.sessionName)
+                    Rectangle {
+                        visible: saveBtn.unsaved
+                        x: 23; y: 6
+                        width: 9; height: 9; radius: 4.5
+                        color: theme.accent
+                        border.width: 1.5
+                        border.color: theme.bg
+                        z: 1
+                    }
                     Shape {
                         anchors.fill: parent
                         preferredRendererType: Shape.CurveRenderer
