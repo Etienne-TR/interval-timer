@@ -1373,11 +1373,14 @@ ApplicationWindow {
                         color: settings.sessionName !== "" ? theme.text : theme.muted
                         font.pixelSize: 17
                         font.weight: Font.DemiBold
+                        // Nom long : sur deux lignes, coupé au-delà
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
                         elide: Text.ElideRight
                     }
                     // Durée totale
                     Label {
-                        text: win.fmt(win.totalMs)
+                        text: "Durée " + win.fmt(win.totalMs)
                         color: theme.text
                         font.pixelSize: 15
                         font.features: { "tnum": 1 }

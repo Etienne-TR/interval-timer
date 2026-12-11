@@ -18,7 +18,7 @@ début de chaque phase.
   avertissement) ; l'ouverture (picto dossier) liste les séances
   enregistrées, avec leur durée ; un clic en remplace la séance affichée,
   « × » puis « Supprimer » en retire une. Le nom de la séance est affiché
-  au-dessus des blocs ; dessous, en petit, sa durée totale. Une pastille
+  au-dessus des blocs ; dessous, sa durée (« Durée 8:35 »). Une pastille
   sur la disquette signale une séance modifiée depuis son enregistrement.
 - Fenêtre large (≥ 760 px) : minuteur à gauche, blocs à droite ; fenêtre
   étroite : l'un au-dessus de l'autre.
