@@ -684,12 +684,14 @@ ApplicationWindow {
     }
 
     // ---- Textes ------------------------------------------------------------
-    // Avec les dixièmes (« 0:05,3 ») : la bulle du grand anneau bouge
-    // ainsi avec le curseur, même au sein d'une seconde.
+    // Avec les dixièmes : « 4,3 s » sous une minute, sinon « 1:05,3 ». La
+    // bulle du grand anneau bouge ainsi avec le curseur, même au sein d'une
+    // seconde.
     function fmtTenths(ms) {
         const t = Math.round(ms / 100)
         const m = Math.floor(t / 600)
         const sec = Math.floor((t % 600) / 10)
+        if (m === 0) return sec + "," + (t % 10) + " s"
         return m + ":" + (sec < 10 ? "0" : "") + sec + "," + (t % 10)
     }
     function fmt(ms) {
@@ -942,6 +944,7 @@ ApplicationWindow {
                     property bool onRing: false
                     property real lastF: 0
                     property real hoverF: 0     // position du curseur sur l'anneau
+                    property point cursor: Qt.point(0, 0)
                     cursorShape: onRing || pressed ? Qt.PointingHandCursor : Qt.ArrowCursor
                     function polar(mx, my) {
                         const dx = mx - width / 2, dy = my - height / 2
@@ -954,6 +957,7 @@ ApplicationWindow {
                         return Math.abs(d - dial.radius) <= dial.stroke * 1.2
                     }
                     onPositionChanged: (mouse) => {
+                        cursor = Qt.point(mouse.x, mouse.y)
                         onRing = hit(mouse.x, mouse.y)
                         if (!pressed) {
                             hoverF = polar(mouse.x, mouse.y).f
@@ -967,6 +971,7 @@ ApplicationWindow {
                         win.seekTo(f)
                     }
                     onPressed: (mouse) => {
+                        cursor = Qt.point(mouse.x, mouse.y)
                         if (!hit(mouse.x, mouse.y)) {
                             mouse.accepted = false
                             return
@@ -991,28 +996,27 @@ ApplicationWindow {
                     border.width: 2
                     border.color: theme.bg
                 }
-                // Temps qui sera réglé, à côté du point, juste hors de l'anneau
+                // Temps qui sera réglé, juste en bas à droite du pointeur
                 Rectangle {
                     id: seekTip
                     readonly property real f: seekArea.pressed ? win.fraction : seekArea.hoverF
-                    readonly property real a: 2 * Math.PI * f
-                    readonly property real r: dial.size / 2 + width * 0.45 + 6
                     visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
-                    width: tipText.implicitWidth + 14
-                    height: tipText.implicitHeight + 6
-                    radius: height / 2
+                    width: tipText.implicitWidth + 18
+                    height: tipText.implicitHeight + 8
+                    radius: 8
                     color: theme.surface
                     border.width: 1
                     border.color: theme.line
-                    x: mainRing.x + dial.size / 2 + r * Math.sin(a) - width / 2
-                    y: mainRing.y + dial.size / 2 - r * Math.cos(a) - height / 2
+                    x: mainRing.x + seekArea.cursor.x + 16
+                    y: mainRing.y + seekArea.cursor.y + 18
                     z: 3
                     Label {
                         id: tipText
                         anchors.centerIn: parent
                         text: win.fmtTenths(seekTip.f * win.phaseMs)
                         color: theme.text
-                        font.pixelSize: 14
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
                         font.features: { "tnum": 1 }
                     }
                 }
