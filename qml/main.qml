@@ -464,6 +464,28 @@ ApplicationWindow {
         advance(Date.now())
     }
 
+    // Glisser sur le grand anneau : règle le temps restant de l'étape en
+    // cours (fraction de sa durée). Pendant le geste, le temps est figé ; au
+    // lâcher, il repart (étape finie si on est allé jusqu'au bout).
+    property bool seeking: false
+    function seekTo(f) {
+        if (phase !== "run")
+            return
+        seeking = true
+        remainingMs = Math.max(0, Math.min(1, f)) * phaseMs
+    }
+    function endSeek() {
+        if (!seeking)
+            return
+        seeking = false
+        countLast = Math.ceil(remainingMs / 1000)   // pas de chiffre au lâcher
+        if (remainingMs < 300) {
+            advance(Date.now())
+            return
+        }
+        endTime = Date.now() + remainingMs
+    }
+
     function reset() {
         running = false
         phase = "idle"
@@ -481,7 +503,7 @@ ApplicationWindow {
     Timer {
         interval: 33
         repeat: true
-        running: win.running
+        running: win.running && !win.seeking
         onTriggered: {
             const now = Date.now()
             // Boucle au cas où plusieurs étapes se seraient écoulées d'un coup.
@@ -810,6 +832,62 @@ ApplicationWindow {
                         color: theme.muted
                         font.pixelSize: Math.max(12, dial.size * 0.05)
                     }
+                }
+
+                // Glisser sur l'anneau (séance en cours) : régler le temps
+                // restant. Seule la couronne réagit ; une poignée marque le
+                // bout de l'arc au survol.
+                MouseArea {
+                    id: seekArea
+                    anchors.fill: mainRing
+                    enabled: win.phase === "run"
+                    hoverEnabled: true
+                    preventStealing: true
+                    property bool onRing: false
+                    property real lastF: 0
+                    cursorShape: onRing || pressed ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    function polar(mx, my) {
+                        const dx = mx - width / 2, dy = my - height / 2
+                        let a = Math.atan2(dx, -dy) / (2 * Math.PI)   // 0 en haut, sens horaire
+                        if (a < 0) a += 1
+                        return { d: Math.sqrt(dx * dx + dy * dy), f: a }
+                    }
+                    function hit(mx, my) {
+                        const d = polar(mx, my).d
+                        return Math.abs(d - dial.radius) <= dial.stroke * 1.2
+                    }
+                    onPositionChanged: (mouse) => {
+                        onRing = hit(mouse.x, mouse.y)
+                        if (!pressed)
+                            return
+                        let f = polar(mouse.x, mouse.y).f
+                        // Pas de saut d'un bout à l'autre en passant par le haut
+                        if (Math.abs(f - lastF) > 0.5)
+                            f = lastF > 0.5 ? 1 : 0
+                        lastF = f
+                        win.seekTo(f)
+                    }
+                    onPressed: (mouse) => {
+                        if (!hit(mouse.x, mouse.y)) {
+                            mouse.accepted = false
+                            return
+                        }
+                        lastF = polar(mouse.x, mouse.y).f
+                        win.seekTo(lastF)
+                    }
+                    onReleased: win.endSeek()
+                    onCanceled: win.endSeek()
+                    onExited: onRing = false
+                }
+                Rectangle {
+                    readonly property real a: 2 * Math.PI * win.fraction
+                    visible: win.phase === "run" && (seekArea.onRing || seekArea.pressed)
+                    width: dial.stroke * 1.5; height: width; radius: width / 2
+                    x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
+                    y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
+                    color: win.phaseColor
+                    border.width: 3
+                    border.color: theme.bg
                 }
 
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
