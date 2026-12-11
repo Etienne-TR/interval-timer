@@ -559,6 +559,11 @@ ApplicationWindow {
     // Décompte des dix dernières secondes d'une étape
     readonly property var countWords: ["un", "deux", "trois", "quatre", "cinq",
                                        "six", "sept", "huit", "neuf", "dix"]
+    // Dernière minute : les dizaines de secondes restantes
+    readonly property var tensWords: ({ 20: "vingt", 30: "trente", 40: "quarante",
+                                        50: "cinquante", 60: "soixante" })
+    // À dix secondes : ce qui vient (« Récupération dans dix. »)
+    function soonText(label) { return (label !== "" ? label : "Fin") + " dans dix." }
     function roundText(b, r) {
         const n = blockRounds(b)
         return r + " sur " + n + "."
@@ -578,15 +583,17 @@ ApplicationWindow {
                 if (win.multiBlock && blk.name !== "")
                     texts.push(blk.name + ".")
                 for (let i = 0; i < blk.steps.count; i++)
-                    if (blk.steps.get(i).seconds > 0)
+                    if (blk.steps.get(i).seconds > 0) {
                         texts.push(win.stepText(blk.steps.get(i)))
+                        texts.push(win.soonText(win.labelOf(blk.steps.get(i))))
+                    }
                 if (blk.rounds !== 1) {
                     for (let r = 1; r <= blk.rounds; r++)
                         texts.push(win.roundText(b, r))
                 }
             }
-            texts.push("Séance terminée.")
-            voice.prepare(win.countWords.concat(texts))
+            texts.push("Séance terminée.", win.soonText(""))
+            voice.prepare(win.countWords.concat(Object.values(win.tensWords), texts))
         }
     }
 
@@ -624,18 +631,30 @@ ApplicationWindow {
 
     Timer { id: voiceDelay; interval: 450; onTriggered: win.playNextVoice() }
 
-    // Décompte : 10, 9 … 1 aux dix dernières secondes de chaque étape (pas
-    // au tout début d'une étape courte, et jamais par-dessus l'annonce).
+    // Dans chaque étape : les dizaines de secondes de la dernière minute
+    // (« trente »), puis à dix secondes l'étape suivante (« Récupération
+    // dans dix. ») et le décompte « neuf … un ». Pas au tout début d'une
+    // étape, jamais par-dessus l'annonce ni par-dessus le mot précédent.
     property int countLast: 0
     function countdownTick() {
         const n = Math.ceil(remainingMs / 1000)
-        if (n < 1 || n > 10 || n === countLast || n >= Math.ceil(phaseMs / 1000))
+        if (n < 1 || n > 60 || n === countLast || n >= Math.ceil(phaseMs / 1000))
             return
         countLast = n
-        if (!voiceAvailable || !settings.voice || voiceQueue.length > 0 || voiceWaiting !== ""
-                || voicePlayer.playbackState === MediaPlayer.PlayingState)
+        let text = ""
+        if (n === 10) {
+            const nx = nextStep()
+            text = soonText(nx ? nx.label : "")
+        } else if (n < 10) {
+            text = countWords[n - 1]
+        } else {
+            text = tensWords[n] ?? ""
+        }
+        if (text === "" || !voiceAvailable || !settings.voice || voiceQueue.length > 0 || voiceWaiting !== ""
+                || voicePlayer.playbackState === MediaPlayer.PlayingState
+                || countPlayer.playbackState === MediaPlayer.PlayingState)
             return
-        const url = voice.cached(countWords[n - 1])
+        const url = voice.cached(text)
         if (url.toString() === "")
             return              // pas encore synthétisé : on se tait
         countPlayer.source = url
@@ -681,6 +700,35 @@ ApplicationWindow {
         return curLabel
     }
 
+    // Étape qui suit celle affichée : { b, label } (b : son bloc), ou null en
+    // fin de séance. Avant le départ, celle qui suit la première étape.
+    function nextStep() {
+        editsVersion
+        let b = block, r = round, sq = seq, pos = seqPos
+        if (phase === "done") return null
+        if (phase === "idle") {
+            b = nextPlayable(0)
+            if (b < 0) return null
+            r = 1; sq = sequenceFor(b, 1); pos = 0
+        }
+        const at = (bb, i) => ({ b: bb, label: labelOf(stepsOf(bb).get(i)) })
+        if (pos + 1 < sq.length) return at(b, sq[pos + 1])
+        if (!isLastRoundOf(b, r)) {
+            const nx = sequenceFor(b, r + 1)
+            if (nx.length) return at(b, nx[0])
+        }
+        const nb = nextPlayable(b + 1)
+        return nb < 0 ? null : at(nb, sequenceFor(nb, 1)[0])
+    }
+    function nextText() {
+        if (phase === "done") return ""
+        const n = nextStep()
+        if (!n) return "Ensuite : fin"
+        const name = blockModel.get(n.b).name
+        const showBlock = multiBlock && name !== "" && n.b !== (phase === "idle" ? nextPlayable(0) : block)
+        return "Ensuite : " + (showBlock ? name + " · " : "") + n.label
+    }
+
     function cycleText() {
         // Avant le départ : comme au départ, première répétition du premier
         // bloc joué.
@@ -691,10 +739,7 @@ ApplicationWindow {
             r = 1
             if (b < 0) return ""
         }
-        const n = blockRounds(b)
-        const rep = "Rép. " + r + " sur " + n
-        const name = blockModel.get(b).name
-        return multiBlock && name !== "" ? name + " · " + rep : rep
+        return "Rép. " + r + " sur " + blockRounds(b)
     }
 
     // Raccourcis : Espace = lecture / pause, R = remise à zéro, N ou → =
@@ -724,7 +769,7 @@ ApplicationWindow {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: win.wide
-            spacing: 16
+            spacing: 0
 
             // Anneaux et boutons forment un bloc aligné en haut, comme la
             // liste des blocs : l'espace en trop va en bas. Fenêtre large :
@@ -745,9 +790,12 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 Layout.minimumHeight: 180
                 Layout.maximumHeight: geom(fitSize(width, 1e6)).bottom
-                // Fenêtre étroite : le minuteur prend au plus 55 % de la
-                // hauteur, la liste des blocs suit juste dessous.
-                Layout.preferredHeight: win.wide ? -1 : geom(fitSize(width, win.height * 0.55)).bottom
+                // Fenêtre large : il prend toute la hauteur qu'il peut
+                // utiliser (l'espaceur dessous prend le reste). Fenêtre
+                // étroite : au plus 55 % de la hauteur, la liste des blocs
+                // suit juste dessous.
+                Layout.preferredHeight: win.wide ? Layout.maximumHeight
+                                                 : geom(fitSize(width, win.height * 0.55)).bottom
 
                 // Grand anneau en haut ; dessous, la rangée de boutons
                 // (80 px) et, à sa droite, le petit anneau (diamètre 0,36 × le
@@ -861,7 +909,9 @@ ApplicationWindow {
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
-                        text: win.cycleText()
+                        Layout.maximumWidth: parent.width
+                        elide: Text.ElideRight
+                        text: win.nextText()
                         color: theme.muted
                         font.pixelSize: Math.max(12, dial.size * 0.05)
                     }
@@ -1097,24 +1147,48 @@ ApplicationWindow {
                     ColumnLayout {
                         anchors.centerIn: parent
                         spacing: 0
-                        Label {
+                        // Temps restant / total, puis la répétition (et le bloc
+                        // s'il y en a plusieurs)
+                        Row {
                             Layout.alignment: Qt.AlignHCenter
-                            text: win.fmt(totalRing.remainingMs)
-                            color: theme.text
-                            font.pixelSize: Math.max(12, totalRing.width * 0.2)
-                            font.features: { "tnum": 1 }
+                            Label {
+                                id: totalLeft
+                                text: win.fmt(totalRing.remainingMs)
+                                color: theme.text
+                                font.pixelSize: Math.max(12, totalRing.width * 0.17)
+                                font.features: { "tnum": 1 }
+                            }
+                            Label {
+                                anchors.baseline: totalLeft.baseline
+                                text: " / " + win.fmt(win.totalMs)
+                                color: theme.muted
+                                font.pixelSize: Math.max(9, totalRing.width * 0.1)
+                                font.features: { "tnum": 1 }
+                            }
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "Total " + win.fmt(win.totalMs)
+                            Layout.maximumWidth: totalRing.width * 0.8
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            text: win.cycleText()
                             color: theme.muted
-                            font.pixelSize: Math.max(9, totalRing.width * 0.11)
-                            font.features: { "tnum": 1 }
+                            font.pixelSize: Math.max(9, totalRing.width * 0.1)
+                        }
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.maximumWidth: totalRing.width * 0.7
+                            elide: Text.ElideRight
+                            visible: win.multiBlock && text !== ""
+                            text: { const b = win.phase === "idle" ? win.nextPlayable(0) : win.block
+                                    return b >= 0 ? blockModel.get(b).name : "" }
+                            color: theme.muted
+                            font.pixelSize: Math.max(9, totalRing.width * 0.09)
                         }
                     }
 
                     ToolTip.visible: totalHover.hovered
-                    ToolTip.text: "Temps restant de la séance, sur le temps total"
+                    ToolTip.text: "Temps restant de la séance, sur le temps total ; répétition du bloc"
                     ToolTip.delay: 600
                     HoverHandler { id: totalHover }
                 }
@@ -1233,6 +1307,9 @@ ApplicationWindow {
                     }
                 }
             }
+
+            // Espace en trop sous le minuteur (fenêtre large)
+            Item { Layout.fillHeight: true; visible: win.wide }
         }
 
         // ---- Blocs et réglages --------------------------------------------
