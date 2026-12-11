@@ -814,11 +814,11 @@ ApplicationWindow {
                                                  : geom(fitSize(width, win.height * 0.55)).bottom
 
                 // Grand anneau en haut ; dessous, la rangée de boutons
-                // (80 px) et, à sa droite, le petit anneau (diamètre 0,36 × le
+                // (80 px) et, à sa droite, le petit anneau (diamètre 0,42 × le
                 // grand), bas alignés. Le petit anneau s'écarte autant qu'il
                 // faut pour ne toucher ni Suivant ni le grand anneau.
                 readonly property real gap: 12
-                readonly property real k: 0.36
+                readonly property real k: 0.42
 
                 // Pour un grand anneau de diamètre s (origine : haut du grand
                 // anneau, centre horizontal du grand anneau).
