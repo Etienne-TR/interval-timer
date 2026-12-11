@@ -711,7 +711,7 @@ ApplicationWindow {
             if (b < 0) return null
             r = 1; sq = sequenceFor(b, 1); pos = 0
         }
-        const at = (bb, i) => ({ b: bb, label: labelOf(stepsOf(bb).get(i)) })
+        const at = (bb, i) => ({ b: bb, label: labelOf(stepsOf(bb).get(i)), type: stepsOf(bb).get(i).type })
         if (pos + 1 < sq.length) return at(b, sq[pos + 1])
         if (!isLastRoundOf(b, r)) {
             const nx = sequenceFor(b, r + 1)
@@ -723,10 +723,10 @@ ApplicationWindow {
     function nextText() {
         if (phase === "done") return ""
         const n = nextStep()
-        if (!n) return "→ Fin"
+        if (!n) return "Fin"
         const name = blockModel.get(n.b).name
         const showBlock = multiBlock && name !== "" && n.b !== (phase === "idle" ? nextPlayable(0) : block)
-        return "→ " + (showBlock ? name + " · " : "") + n.label
+        return (showBlock ? name + " · " : "") + n.label
     }
 
     function cycleText() {
@@ -893,7 +893,7 @@ ApplicationWindow {
                         Layout.maximumWidth: parent.width
                         elide: Text.ElideRight
                         text: win.centerLabel()
-                        color: win.phase === "idle" ? theme.muted : win.phaseColor
+                        color: win.phaseColor
                         font.pixelSize: Math.max(14, dial.size * 0.07)
                         font.weight: Font.DemiBold
                     }
@@ -907,13 +907,34 @@ ApplicationWindow {
                         opacity: !win.running && win.phase === "run" ? 0.5 : 1
                         Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
-                    Label {
+                    // Étape suivante : « → ● Travail » (pastille de son type)
+                    RowLayout {
+                        id: nextLine
+                        readonly property var step: win.nextStep()
+                        readonly property real fontSize: Math.max(12, dial.size * 0.05)
                         Layout.alignment: Qt.AlignHCenter
-                        Layout.maximumWidth: parent.width
-                        elide: Text.ElideRight
-                        text: win.nextText()
-                        color: theme.muted
-                        font.pixelSize: Math.max(12, dial.size * 0.05)
+                        visible: win.phase !== "done"
+                        spacing: fontSize * 0.4
+                        Label {
+                            text: "→"
+                            color: theme.muted
+                            font.pixelSize: nextLine.fontSize
+                        }
+                        Rectangle {
+                            visible: nextLine.step !== null
+                            implicitWidth: nextLine.fontSize * 0.6
+                            implicitHeight: implicitWidth
+                            radius: implicitWidth / 2
+                            color: nextLine.step ? win.colorOf(nextLine.step.type) : "transparent"
+                        }
+                        Label {
+                            // (place laissée par la flèche et la pastille)
+                            Layout.maximumWidth: dial.size * 0.75 - nextLine.fontSize * 3
+                            elide: Text.ElideRight
+                            text: win.nextText()
+                            color: nextLine.step ? win.colorOf(nextLine.step.type) : theme.muted
+                            font.pixelSize: nextLine.fontSize
+                        }
                     }
                 }
 
