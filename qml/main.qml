@@ -1378,8 +1378,8 @@ ApplicationWindow {
                     // Durée totale
                     Label {
                         text: win.fmt(win.totalMs)
-                        color: theme.muted
-                        font.pixelSize: 13
+                        color: theme.text
+                        font.pixelSize: 15
                         font.features: { "tnum": 1 }
                     }
                 }
