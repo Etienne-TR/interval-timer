@@ -498,17 +498,11 @@ ApplicationWindow {
     // cours (fraction de sa durée). Pendant le geste, le temps est figé ; au
     // lâcher, il repart (étape finie si on est allé jusqu'au bout).
     property bool seeking: false
-    // Fraction ramenée à la seconde entière la plus proche de l'étape
-    function snapF(f) {
-        const n = Math.round(phaseMs / 1000)
-        f = Math.max(0, Math.min(1, f))
-        return n > 0 ? Math.round(f * n) / n : f
-    }
     function seekTo(f) {
         if (!prepareRun())
             return
         seeking = true
-        remainingMs = snapF(f) * phaseMs
+        remainingMs = Math.max(0, Math.min(1, f)) * phaseMs
     }
     function endSeek() {
         if (!seeking)
@@ -928,9 +922,10 @@ ApplicationWindow {
                     }
                 }
 
-                // Cliquer ou glisser sur l'anneau : régler le temps restant.
-                // Seule la couronne réagit ; au survol, un point suit le
-                // curseur pour montrer où le temps sera réglé.
+                // Cliquer ou glisser sur l'anneau : régler le temps restant
+                // (l'arc et le grand chiffre suivent le geste). Seule la
+                // couronne réagit ; au survol, un point suit le curseur pour
+                // montrer où le temps sera réglé.
                 MouseArea {
                     id: seekArea
                     anchors.fill: mainRing
@@ -940,7 +935,6 @@ ApplicationWindow {
                     property bool onRing: false
                     property real lastF: 0
                     property real hoverF: 0     // position du curseur sur l'anneau
-                    property point cursor: Qt.point(0, 0)
                     cursorShape: onRing || pressed ? Qt.PointingHandCursor : Qt.ArrowCursor
                     function polar(mx, my) {
                         const dx = mx - width / 2, dy = my - height / 2
@@ -953,10 +947,9 @@ ApplicationWindow {
                         return Math.abs(d - dial.radius) <= dial.stroke * 1.2
                     }
                     onPositionChanged: (mouse) => {
-                        cursor = Qt.point(mouse.x, mouse.y)
                         onRing = hit(mouse.x, mouse.y)
                         if (!pressed) {
-                            hoverF = win.snapF(polar(mouse.x, mouse.y).f)   // par seconde
+                            hoverF = polar(mouse.x, mouse.y).f
                             return
                         }
                         let f = polar(mouse.x, mouse.y).f
@@ -967,7 +960,6 @@ ApplicationWindow {
                         win.seekTo(f)
                     }
                     onPressed: (mouse) => {
-                        cursor = Qt.point(mouse.x, mouse.y)
                         if (!hit(mouse.x, mouse.y)) {
                             mouse.accepted = false
                             return
@@ -992,31 +984,6 @@ ApplicationWindow {
                     border.width: 2
                     border.color: theme.bg
                 }
-                // Temps qui sera réglé, juste en bas à droite du pointeur
-                Rectangle {
-                    id: seekTip
-                    readonly property real f: seekArea.pressed ? win.fraction : seekArea.hoverF
-                    visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
-                    width: tipText.implicitWidth + 18
-                    height: tipText.implicitHeight + 8
-                    radius: 8
-                    color: theme.surface
-                    border.width: 1
-                    border.color: theme.line
-                    x: mainRing.x + seekArea.cursor.x + 16
-                    y: mainRing.y + seekArea.cursor.y + 18
-                    z: 3
-                    Label {
-                        id: tipText
-                        anchors.centerIn: parent
-                        text: win.fmt(Math.round(seekTip.f * win.phaseMs / 1000) * 1000)   // comme au centre
-                        color: theme.text
-                        font.pixelSize: 17
-                        font.weight: Font.DemiBold
-                        font.features: { "tnum": 1 }
-                    }
-                }
-
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
                 // sur le petit anneau
                 Row {
