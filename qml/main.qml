@@ -858,6 +858,13 @@ ApplicationWindow {
                     height: dial.size
                     preferredRendererType: Shape.CurveRenderer
 
+                    // Survol de la couronne : aperçu du réglage. L'arc plein
+                    // s'arrête au plus court des deux (actuel, sous le
+                    // curseur) ; l'écart entre les deux est estompé.
+                    readonly property bool preview: seekArea.enabled && seekArea.onRing && !seekArea.pressed
+                    readonly property real lo: preview ? Math.min(win.fraction, seekArea.hoverF) : win.fraction
+                    readonly property real hi: preview ? Math.max(win.fraction, seekArea.hoverF) : win.fraction
+
                     ShapePath {
                         strokeColor: theme.track
                         strokeWidth: dial.stroke
@@ -870,6 +877,18 @@ ApplicationWindow {
                         }
                     }
                     ShapePath {
+                        strokeColor: mainRing.preview ? Qt.alpha(win.phaseColor, 0.4) : "transparent"
+                        strokeWidth: dial.stroke
+                        fillColor: "transparent"
+                        capStyle: ShapePath.RoundCap
+                        PathAngleArc {
+                            centerX: dial.size / 2; centerY: dial.size / 2
+                            radiusX: dial.radius; radiusY: dial.radius
+                            startAngle: -90 + 360 * mainRing.lo
+                            sweepAngle: 360 * (mainRing.hi - mainRing.lo)
+                        }
+                    }
+                    ShapePath {
                         strokeColor: win.phaseColor
                         strokeWidth: dial.stroke
                         fillColor: "transparent"
@@ -878,7 +897,7 @@ ApplicationWindow {
                             centerX: dial.size / 2; centerY: dial.size / 2
                             radiusX: dial.radius; radiusY: dial.radius
                             startAngle: -90
-                            sweepAngle: 360 * win.fraction
+                            sweepAngle: 360 * mainRing.lo
                         }
                     }
                 }
@@ -925,8 +944,7 @@ ApplicationWindow {
                 // Cliquer ou glisser sur l'anneau : régler le temps restant
                 // (l'arc et le grand chiffre suivent le geste). Seule la
                 // couronne réagit ; au survol, la poignée apparaît au bout de
-                // l'arc et un petit rond marque sous le curseur la future
-                // extrémité.
+                // l'arc et l'arc montre le réglage à venir (voir mainRing).
                 MouseArea {
                     id: seekArea
                     anchors.fill: mainRing
@@ -998,18 +1016,6 @@ ApplicationWindow {
                             Rectangle { width: 3; height: 3; radius: 1.5; color: theme.muted }
                         }
                     }
-                }
-
-                // Future extrémité : petit rond sous le curseur, au survol
-                Rectangle {
-                    readonly property real a: 2 * Math.PI * seekArea.hoverF
-                    visible: seekArea.enabled && seekArea.onRing && !seekArea.pressed
-                    width: dial.stroke * 0.4; height: width; radius: width / 2
-                    x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
-                    y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
-                    color: theme.bg
-                    border.width: 1
-                    border.color: theme.muted
                 }
 
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
