@@ -670,7 +670,9 @@ ApplicationWindow {
             spacing: 16
 
             // Anneaux et boutons forment un bloc aligné en haut, comme la
-            // liste des blocs : l'espace en trop va en bas (espaceur final).
+            // liste des blocs : l'espace en trop va en bas. Fenêtre large :
+            // autant de marge sous les boutons qu'au-dessus du grand anneau,
+            // quand la hauteur limite la taille.
             // Anneaux : l'étape en cours (grand) et la séance entière
             // (petit, en bas à droite, dans l'angle laissé libre par le grand).
             Item {
@@ -680,6 +682,8 @@ ApplicationWindow {
                 // lettres du titre de la séance (même marge au-dessus).
                 Layout.topMargin: win.wide ? Math.max(0, Math.round(sessionHeader.y + sessionTitle.y
                     + sessionTitle.baselineOffset + titleMetrics.tightBoundingRect("S").y)) : 0
+                Layout.bottomMargin: Layout.topMargin
+                Layout.alignment: Qt.AlignTop
                 FontMetrics { id: titleMetrics; font: sessionTitle.font }
                 Layout.fillHeight: true
                 Layout.minimumHeight: 180
@@ -714,15 +718,22 @@ ApplicationWindow {
                 // Plus grand diamètre qui tient dans w × h. Fenêtre large :
                 // l'ensemble est centré dans la colonne ; fenêtre étroite :
                 // le grand anneau est centré dans la fenêtre.
+                // (Recherche par dichotomie : l'ensemble grandit avec le
+                // diamètre, et ainsi il touche exactement le bord limitant.)
                 function fitSize(w, h) {
-                    let sz = Math.min(w, h)
-                    for (let i = 0; i < 60 && sz > 0; i++) {
+                    const fits = (sz) => {
                         const g = geom(sz)
-                        const fits = win.wide ? spanOf(sz, g) <= w + 0.5 : g.dx + g.r <= w / 2 + 0.5
-                        if (g.bottom <= h + 0.5 && fits) break
-                        sz *= 0.97
+                        return g.bottom <= h + 0.5
+                            && (win.wide ? spanOf(sz, g) <= w + 0.5 : g.dx + g.r <= w / 2 + 0.5)
                     }
-                    return Math.max(0, sz)
+                    let lo = 0, hi = Math.max(0, Math.min(w, h))
+                    if (fits(hi)) return hi
+                    for (let i = 0; i < 30; i++) {
+                        const mid = (lo + hi) / 2
+                        if (fits(mid)) lo = mid
+                        else hi = mid
+                    }
+                    return lo
                 }
 
                 readonly property real size: fitSize(width, height)
@@ -984,7 +995,7 @@ ApplicationWindow {
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: "sur " + win.fmt(win.totalMs)
+                            text: "total " + win.fmt(win.totalMs)
                             color: theme.muted
                             font.pixelSize: Math.max(9, totalRing.width * 0.11)
                             font.features: { "tnum": 1 }
@@ -1111,8 +1122,6 @@ ApplicationWindow {
                     }
                 }
             }
-
-            Item { Layout.fillHeight: true; visible: win.wide }
         }
 
         // ---- Blocs et réglages --------------------------------------------
