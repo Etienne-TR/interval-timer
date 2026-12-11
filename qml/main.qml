@@ -682,14 +682,18 @@ ApplicationWindow {
     }
 
     function cycleText() {
+        // Avant le départ : comme au départ, première répétition du premier
+        // bloc joué.
+        editsVersion                // à recalculer après une modification
+        let b = block, r = round
         if (phase === "idle") {
-            if (multiBlock) return blockModel.count + " blocs"
-            const n = blockModel.count ? blockRounds(0) : 0
-            return n + (n > 1 ? " répétitions" : " répétition")
+            b = nextPlayable(0)
+            r = 1
+            if (b < 0) return ""
         }
-        const n = blockRounds(block)
-        const rep = "Répétition " + round + " sur " + n
-        const name = blockModel.get(block).name
+        const n = blockRounds(b)
+        const rep = "Répétition " + r + " sur " + n
+        const name = blockModel.get(b).name
         return multiBlock && name !== "" ? name + " · " + rep : rep
     }
 
