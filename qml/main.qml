@@ -369,11 +369,25 @@ ApplicationWindow {
 
     function enterStep(pos, startAt) {
         seqPos = pos
-        const s = stepsOf(block).get(seq[pos])
         showStep(block, seq[pos])
         endTime = startAt + phaseMs
         remainingMs = phaseMs
         countLast = 0
+        // En pause (séance préparée, étape passée), bip et annonce
+        // attendent la lecture.
+        if (running) {
+            introPending = false
+            stepIntro()
+        } else {
+            introPending = true
+            stopVoice()
+        }
+    }
+
+    property bool introPending: false
+    function stepIntro() {
+        const pos = seqPos
+        const s = stepsOf(block).get(seq[pos])
         if (settings.sounds) {
             if (curType === "work") workSound.play()
             else if (curType === "trans") transSound.play()
@@ -431,6 +445,26 @@ ApplicationWindow {
         enterStep(0, startAt)
     }
 
+    // Met la séance en place sur sa première étape, en pause. Faux s'il
+    // n'y a rien à jouer.
+    function prepareRun() {
+        if (phase === "run")
+            return true
+        if (phase === "done")
+            reset()
+        const b = nextPlayable(0)
+        if (b < 0)
+            return false
+        block = b
+        round = 1
+        seq = sequenceFor(b, 1)
+        elapsedBaseMs = 0
+        phase = "run"
+        running = false
+        enterStep(0, Date.now())
+        return true
+    }
+
     function toggle() {
         if (running) {
             remainingMs = Math.max(0, endTime - Date.now())
@@ -439,28 +473,24 @@ ApplicationWindow {
         }
         if (phase === "done")
             reset()
-        if (phase === "idle") {
-            const b = nextPlayable(0)
-            if (b < 0)
-                return              // rien à jouer
-            block = b
-            round = 1
-            seq = sequenceFor(b, 1)
-            elapsedBaseMs = 0
-            phase = "run"
-            enterStep(0, Date.now())
-        } else {
-            endTime = Date.now() + remainingMs
-        }
+        if (!prepareRun())
+            return                  // rien à jouer
+        endTime = Date.now() + remainingMs
         running = true
+        if (introPending) {
+            introPending = false
+            stepIntro()
+        }
     }
 
-    // Passe à l'étape suivante (en marche comme en pause). L'étape sautée
-    // compte entière dans le temps écoulé, qui suit la position dans la
-    // séance.
+    // Passe à l'étape suivante (en marche comme en pause ; avant le départ,
+    // la séance est mise en place en pause). L'étape sautée compte entière
+    // dans le temps écoulé, qui suit la position dans la séance.
     function skip() {
-        if (phase !== "run")
-            return
+        if (phase !== "run") {
+            if (!prepareRun())
+                return
+        }
         advance(Date.now())
     }
 
@@ -469,7 +499,7 @@ ApplicationWindow {
     // lâcher, il repart (étape finie si on est allé jusqu'au bout).
     property bool seeking: false
     function seekTo(f) {
-        if (phase !== "run")
+        if (!prepareRun())
             return
         seeking = true
         remainingMs = Math.max(0, Math.min(1, f)) * phaseMs
@@ -494,6 +524,7 @@ ApplicationWindow {
         seq = []
         seqPos = 0
         elapsedBaseMs = 0
+        introPending = false
         stopVoice()
         preview()
     }
@@ -840,7 +871,7 @@ ApplicationWindow {
                 MouseArea {
                     id: seekArea
                     anchors.fill: mainRing
-                    enabled: win.phase === "run"
+                    enabled: win.totalMs > 0
                     hoverEnabled: true
                     preventStealing: true
                     property bool onRing: false
@@ -881,7 +912,7 @@ ApplicationWindow {
                 }
                 Rectangle {
                     readonly property real a: 2 * Math.PI * win.fraction
-                    visible: win.phase === "run" && (seekArea.onRing || seekArea.pressed)
+                    visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
                     width: dial.stroke * 1.5; height: width; radius: width / 2
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
                     y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
@@ -1169,7 +1200,7 @@ ApplicationWindow {
                     RoundButton {
                         id: nextBtn
                         implicitWidth: 56; implicitHeight: 56
-                        enabled: win.phase === "run"
+                        enabled: win.totalMs > 0
                         focusPolicy: Qt.NoFocus
                         onClicked: win.skip()
                         ToolTip.visible: hovered

@@ -35,9 +35,11 @@ début de chaque phase.
   répétition, puis le libellé de chaque étape ; décompte « dix … un » sur
   les dix dernières secondes de chaque étape. Les phrases sont
   synthétisées à l'avance et gardées dans `~/.cache/interval-timer/voice`.
-- Séance en cours : glisser sur la couronne du grand anneau règle le temps
-  restant de l'étape (une poignée marque le bout de l'arc ; jusqu'au bout,
-  l'étape est finie).
+- Glisser sur la couronne du grand anneau règle le temps restant de
+  l'étape (une poignée marque le bout de l'arc ; jusqu'au bout, l'étape est
+  finie). Avant le départ, ce geste comme « Étape suivante » met la séance
+  en place, en pause : on choisit ainsi où commencer. En pause, bip et
+  annonce de l'étape attendent la lecture.
 - Lecture / pause et remise à zéro (raccourcis : `Espace`, `R`, `Ctrl+Q`), étape suivante (`N` ou `→`).
 - Durées réglables de 0:00 à 60:00 (par pas de 5 s, ou saisie `m:ss`),
   gardées dans `~/.config/interval-timer.ini` (les anciens réglages sont
