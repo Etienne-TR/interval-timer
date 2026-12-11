@@ -21,8 +21,9 @@ début de chaque phase.
   son enregistrement.
 - Fenêtre large (≥ 760 px) : minuteur à gauche, blocs à droite ; fenêtre
   étroite : l'un au-dessus de l'autre.
-- Petit anneau à côté du grand : temps écoulé sur temps total de la séance ;
-  répétition en cours du bloc (« Répétition 2 sur 4 ») ; signal de fin.
+- Petit anneau à côté du grand : temps restant sur temps total de la
+  séance (temps écoulé si elle est sans fin) ; répétition en cours du bloc
+  (« Répétition 2 sur 4 ») ; signal de fin.
 - Interface aux couleurs du thème du système (palette Qt, par exemple celle
   de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
   pour les boutons principaux. Les couleurs des types d'étape, elles, ne

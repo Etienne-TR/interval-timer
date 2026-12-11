@@ -924,7 +924,7 @@ ApplicationWindow {
                     }
                 }
 
-                // Séance : temps écoulé sur temps total
+                // Séance : temps restant sur temps total
                 Item {
                     id: totalRing
                     x: dial.cx + dial.g.dx - dial.small / 2
@@ -934,7 +934,9 @@ ApplicationWindow {
 
                     readonly property real stroke: Math.max(4, width * 0.06)
                     readonly property real radius: (width - stroke) / 2
-                    readonly property real fraction: win.totalMs > 0 ? Math.min(1, win.elapsedMs / win.totalMs) : 0
+                    // Comme le grand anneau : l'arc montre ce qui reste
+                    readonly property real remainingMs: Math.max(0, win.totalMs - win.elapsedMs)
+                    readonly property real fraction: win.totalMs > 0 ? Math.min(1, remainingMs / win.totalMs) : 0
 
                     Shape {
                         anchors.fill: parent
@@ -968,7 +970,8 @@ ApplicationWindow {
                         spacing: 0
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: win.fmt(win.elapsedMs)
+                            // Séance sans fin : pas de reste, le temps écoulé
+                            text: win.fmt(win.totalMs < 0 ? win.elapsedMs : totalRing.remainingMs)
                             color: theme.text
                             font.pixelSize: Math.max(12, totalRing.width * 0.2)
                             font.features: { "tnum": 1 }
@@ -983,7 +986,8 @@ ApplicationWindow {
                     }
 
                     ToolTip.visible: totalHover.hovered
-                    ToolTip.text: "Temps écoulé de la séance, sur le temps total"
+                    ToolTip.text: win.totalMs < 0 ? "Temps écoulé de la séance (sans fin)"
+                                                  : "Temps restant de la séance, sur le temps total"
                     ToolTip.delay: 600
                     HoverHandler { id: totalHover }
                 }
