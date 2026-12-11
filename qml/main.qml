@@ -969,8 +969,8 @@ ApplicationWindow {
                     onExited: onRing = false
                 }
                 // Poignée au bout de l'arc (au survol et pendant le geste) :
-                // rond plein du fond, dans l'épaisseur du trait, avec six
-                // points de grip comme la poignée des étapes de la liste.
+                // rond plein du fond, dans l'épaisseur du trait, garni de
+                // points de grip répartis sur tout le rond.
                 Rectangle {
                     id: knob
                     readonly property real a: 2 * Math.PI * win.fraction
@@ -980,16 +980,17 @@ ApplicationWindow {
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
                     y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
                     color: theme.bg
-                    Grid {
-                        anchors.centerIn: parent
-                        columns: 2
-                        spacing: knob.dot * 0.9
-                        Repeater {
-                            model: 6
-                            Rectangle {
-                                width: knob.dot; height: width; radius: width / 2
-                                color: theme.muted
-                            }
+                    // Un point au centre, six autour (motif hexagonal)
+                    Repeater {
+                        model: 7
+                        Rectangle {
+                            required property int index
+                            readonly property real ang: (index - 1) * Math.PI / 3
+                            readonly property real rr: index === 0 ? 0 : knob.width * 0.26
+                            width: knob.dot; height: width; radius: width / 2
+                            x: knob.width / 2 + rr * Math.cos(ang) - width / 2
+                            y: knob.height / 2 + rr * Math.sin(ang) - height / 2
+                            color: theme.muted
                         }
                     }
                 }
