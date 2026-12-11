@@ -1186,7 +1186,7 @@ ApplicationWindow {
                             elide: Text.ElideRight
                             horizontalAlignment: Text.AlignHCenter
                             text: win.cycleText()
-                            color: theme.muted
+                            color: theme.text
                             font.pixelSize: Math.max(9, totalRing.width * 0.1)
                         }
                         Label {
@@ -1198,8 +1198,8 @@ ApplicationWindow {
                             visible: win.multiBlock && text !== ""
                             text: { const b = win.phase === "idle" ? win.nextPlayable(0) : win.block
                                     return b >= 0 ? "Bloc " + (b + 1) + " sur " + blockModel.count : "" }
-                            color: theme.muted
-                            font.pixelSize: Math.max(9, totalRing.width * 0.1)
+                            color: theme.text
+                            font.pixelSize: Math.max(8, totalRing.width * 0.08)   // moins regardé : plus petit
                         }
                     }
 
