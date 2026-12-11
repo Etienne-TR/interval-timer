@@ -947,8 +947,8 @@ ApplicationWindow {
 
                 // Cliquer ou glisser sur l'anneau : régler le temps restant
                 // (l'arc et le grand chiffre suivent le geste). Seule la
-                // couronne réagit ; au survol, la poignée apparaît au bout de
-                // l'arc et l'arc montre le réglage à venir (voir mainRing).
+                // couronne réagit ; au survol, l'arc montre le réglage à venir
+                // (voir mainRing).
                 MouseArea {
                     id: seekArea
                     anchors.fill: mainRing
@@ -994,34 +994,6 @@ ApplicationWindow {
                     onCanceled: win.endSeek()
                     onExited: onRing = false
                 }
-                // Poignée au bout de l'arc (au survol et pendant le geste) :
-                // rond plein du fond, dans l'épaisseur du trait, garni d'une
-                // grille de points de grip.
-                Rectangle {
-                    id: knob
-                    readonly property real a: 2 * Math.PI * win.fraction
-                    visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
-                    width: dial.stroke * 0.82; height: width; radius: width / 2
-                    x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
-                    y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
-                    color: theme.bg
-                    // Fin contour : visible aussi sur la piste grise
-                    border.width: 1
-                    border.color: theme.muted
-                    // Grille carrée de points de 3 px, comme la poignée des
-                    // étapes (2 × 2 si la poignée est petite)
-                    Grid {
-                        readonly property int n: knob.width >= 22 ? 3 : 2
-                        anchors.centerIn: parent
-                        columns: n
-                        spacing: 3
-                        Repeater {
-                            model: parent.n * parent.n
-                            Rectangle { width: 3; height: 3; radius: 1.5; color: theme.muted }
-                        }
-                    }
-                }
-
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
                 // sur le petit anneau
                 Row {
