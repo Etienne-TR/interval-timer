@@ -23,7 +23,7 @@ début de chaque phase.
   étroite : l'un au-dessus de l'autre.
 - Grand anneau : l'étape en cours, son temps restant et l'étape suivante
   (son nom seul, en gris et plus petit). Petit anneau à côté : temps restant de la
-  séance (sa durée totale est à côté de son nom), répétition en cours du bloc (« Rép. 2 sur 4 ») et,
+  séance (sa durée totale est à côté de son nom), répétition en cours du bloc (« 2 sur × 4 », comme le « × 4 » du bloc) et,
   s'il y a plusieurs blocs, le nom du bloc.
 - Interface aux couleurs du thème du système (palette Qt, par exemple celle
   de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
