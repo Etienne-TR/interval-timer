@@ -1369,16 +1369,63 @@ ApplicationWindow {
                         elide: Text.ElideRight
                     }
                 }
-                FlatButton {
+                // Ouvrir (dossier) et enregistrer (disquette) : pictos
+                IconToggle {
                     Layout.alignment: Qt.AlignTop
-                    text: "Ouvrir"
+                    tip: "Ouvrir une séance"
                     enabled: !win.sessionActive
-                    onClicked: openDialog.open()
+                    opacity: enabled ? 1 : 0.35
+                    onFlipped: openDialog.open()
+                    Shape {
+                        anchors.fill: parent
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: theme.text
+                            strokeWidth: 1.8; fillColor: "transparent"
+                            joinStyle: ShapePath.RoundJoin
+                            startX: 9; startY: 12
+                            PathLine { x: 15; y: 12 }
+                            PathLine { x: 17; y: 14 }
+                            PathLine { x: 27; y: 14 }
+                            PathLine { x: 27; y: 25 }
+                            PathLine { x: 9; y: 25 }
+                            PathLine { x: 9; y: 12 }
+                        }
+                    }
                 }
-                FlatButton {
+                IconToggle {
                     Layout.alignment: Qt.AlignTop
-                    text: "Enregistrer"
-                    onClicked: saveDialog.openWith(settings.sessionName)
+                    tip: "Enregistrer la séance"
+                    onFlipped: saveDialog.openWith(settings.sessionName)
+                    Shape {
+                        anchors.fill: parent
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: theme.text
+                            strokeWidth: 1.8; fillColor: "transparent"
+                            joinStyle: ShapePath.RoundJoin
+                            startX: 10; startY: 10
+                            PathLine { x: 23; y: 10 }
+                            PathLine { x: 26; y: 13 }
+                            PathLine { x: 26; y: 26 }
+                            PathLine { x: 10; y: 26 }
+                            PathLine { x: 10; y: 10 }
+                        }
+                        // Volet du haut et étiquette du bas
+                        ShapePath {
+                            strokeColor: theme.text
+                            strokeWidth: 1.8; fillColor: "transparent"
+                            joinStyle: ShapePath.RoundJoin
+                            startX: 14; startY: 10
+                            PathLine { x: 14; y: 15 }
+                            PathLine { x: 21; y: 15 }
+                            PathLine { x: 21; y: 10 }
+                            PathMove { x: 13.5; y: 26 }
+                            PathLine { x: 13.5; y: 20 }
+                            PathLine { x: 22.5; y: 20 }
+                            PathLine { x: 22.5; y: 26 }
+                        }
+                    }
                 }
             }
 

@@ -13,12 +13,13 @@ début de chaque phase.
   durée. La couleur (pastille devant le libellé) et le son dépendent du type. La préparation n'est jouée
   qu'à la première répétition de son bloc ; la séance s'arrête sur son
   dernier temps de travail. Une étape à 0:00 est sautée.
-- Séances enregistrées : « Enregistrer » garde la séance affichée sous un
-  nom (un nom déjà pris la remplace, après avertissement) ; « Ouvrir » liste
-  les séances enregistrées, avec leur durée ; un clic en remplace la séance
-  affichée, « × » puis « Supprimer » en retire une. Le nom de la séance est
-  affiché au-dessus des blocs ; dessous, en petit, sa durée totale et
-  « modifiée » si elle a changé depuis son enregistrement.
+- Séances enregistrées : l'enregistrement (picto disquette) garde la
+  séance affichée sous un nom (un nom déjà pris la remplace, après
+  avertissement) ; l'ouverture (picto dossier) liste les séances
+  enregistrées, avec leur durée ; un clic en remplace la séance affichée,
+  « × » puis « Supprimer » en retire une. Le nom de la séance est affiché
+  au-dessus des blocs ; dessous, en petit, sa durée totale et « modifiée »
+  si elle a changé depuis son enregistrement.
 - Fenêtre large (≥ 760 px) : minuteur à gauche, blocs à droite ; fenêtre
   étroite : l'un au-dessus de l'autre.
 - Grand anneau : l'étape en cours, son temps restant et l'étape suivante
