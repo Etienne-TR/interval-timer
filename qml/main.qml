@@ -739,7 +739,7 @@ ApplicationWindow {
             r = 1
             if (b < 0) return ""
         }
-        return r + " sur × " + blockRounds(b)   // « × 4 » comme dans l'en-tête du bloc
+        return "Rép. " + r + " sur " + blockRounds(b)
     }
 
     // Raccourcis : Espace = lecture / pause, R = remise à zéro, N ou → =
