@@ -684,6 +684,14 @@ ApplicationWindow {
     }
 
     // ---- Textes ------------------------------------------------------------
+    // Avec les dixièmes (« 0:05,3 ») : la bulle du grand anneau bouge
+    // ainsi avec le curseur, même au sein d'une seconde.
+    function fmtTenths(ms) {
+        const t = Math.round(ms / 100)
+        const m = Math.floor(t / 600)
+        const sec = Math.floor((t % 600) / 10)
+        return m + ":" + (sec < 10 ? "0" : "") + sec + "," + (t % 10)
+    }
     function fmt(ms) {
         const s = Math.ceil(ms / 1000)
         const h = Math.floor(s / 3600)
@@ -1002,7 +1010,7 @@ ApplicationWindow {
                     Label {
                         id: tipText
                         anchors.centerIn: parent
-                        text: win.fmt(seekTip.f * win.phaseMs)
+                        text: win.fmtTenths(seekTip.f * win.phaseMs)
                         color: theme.text
                         font.pixelSize: 14
                         font.features: { "tnum": 1 }
