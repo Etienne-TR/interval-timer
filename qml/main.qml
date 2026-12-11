@@ -969,28 +969,26 @@ ApplicationWindow {
                     onExited: onRing = false
                 }
                 // Poignée au bout de l'arc (au survol et pendant le geste) :
-                // rond plein du fond, dans l'épaisseur du trait, garni de
-                // points de grip répartis sur tout le rond.
+                // rond plein du fond, dans l'épaisseur du trait, garni d'une
+                // grille de points de grip.
                 Rectangle {
                     id: knob
                     readonly property real a: 2 * Math.PI * win.fraction
-                    readonly property real dot: Math.max(2, width * 0.13)
                     visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
                     width: dial.stroke * 0.82; height: width; radius: width / 2
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
                     y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
                     color: theme.bg
-                    // Un point au centre, six autour (motif hexagonal)
-                    Repeater {
-                        model: 7
-                        Rectangle {
-                            required property int index
-                            readonly property real ang: (index - 1) * Math.PI / 3
-                            readonly property real rr: index === 0 ? 0 : knob.width * 0.26
-                            width: knob.dot; height: width; radius: width / 2
-                            x: knob.width / 2 + rr * Math.cos(ang) - width / 2
-                            y: knob.height / 2 + rr * Math.sin(ang) - height / 2
-                            color: theme.muted
+                    // Grille carrée de points de 3 px, comme la poignée des
+                    // étapes (2 × 2 si la poignée est petite)
+                    Grid {
+                        readonly property int n: knob.width >= 22 ? 3 : 2
+                        anchors.centerIn: parent
+                        columns: n
+                        spacing: 3
+                        Repeater {
+                            model: parent.n * parent.n
+                            Rectangle { width: 3; height: 3; radius: 1.5; color: theme.muted }
                         }
                     }
                 }
