@@ -692,7 +692,7 @@ ApplicationWindow {
             if (b < 0) return ""
         }
         const n = blockRounds(b)
-        const rep = "Répétition " + r + " sur " + n
+        const rep = "Rép. " + r + " sur " + n
         const name = blockModel.get(b).name
         return multiBlock && name !== "" ? name + " · " + rep : rep
     }
