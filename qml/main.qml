@@ -1153,7 +1153,7 @@ ApplicationWindow {
                         anchors.centerIn: parent
                         spacing: 0
                         // Temps restant, puis la répétition (et le bloc s'il y
-                        // en a plusieurs). Le total : dans l'infobulle.
+                        // en a plusieurs).
                         Label {
                             Layout.alignment: Qt.AlignHCenter
                             text: win.fmt(totalRing.remainingMs)
@@ -1174,9 +1174,11 @@ ApplicationWindow {
                             Layout.alignment: Qt.AlignHCenter
                             Layout.maximumWidth: totalRing.width * 0.7
                             elide: Text.ElideRight
+                            // Plusieurs blocs : « Bloc 1 sur 2 » (le nom est dans
+                            // la liste, trop long ici)
                             visible: win.multiBlock && text !== ""
                             text: { const b = win.phase === "idle" ? win.nextPlayable(0) : win.block
-                                    return b >= 0 ? blockModel.get(b).name : "" }
+                                    return b >= 0 ? "Bloc " + (b + 1) + " sur " + blockModel.count : "" }
                             color: theme.muted
                             font.pixelSize: Math.max(9, totalRing.width * 0.09)
                         }

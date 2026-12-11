@@ -25,7 +25,7 @@ début de chaque phase.
   (son nom seul, en gris et plus petit). Petit anneau à côté : temps
   restant de la séance (sa durée totale est à côté de son nom), répétition
   en cours du bloc (« Rép. 2 sur 4 ») et, s'il y a
-  plusieurs blocs, le nom du bloc.
+  plusieurs blocs, le bloc en cours (« Bloc 1 sur 2 »).
 - Interface aux couleurs du thème du système (palette Qt, par exemple celle
   de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
   pour les boutons principaux. Les couleurs des types d'étape, elles, ne
