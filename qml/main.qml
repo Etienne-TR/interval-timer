@@ -822,16 +822,21 @@ ApplicationWindow {
 
                 // Pour un grand anneau de diamètre s (origine : haut du grand
                 // anneau, centre horizontal du grand anneau).
+                // Échelle des boutons : taille normale tant que le grand
+                // anneau fait au moins 280 px, réduite avec lui en dessous
+                // (au plus de moitié environ).
+                function buttonScale(s) { return Math.min(1, Math.max(0.55, s / 280)) }
                 function geom(s) {
+                    const b = buttonScale(s)
                     const r = s * k / 2
-                    const top = s + 14                   // haut des boutons
-                    const bottom = top + 80
+                    const top = s + 14 * b               // haut des boutons
+                    const bottom = top + 80 * b
                     const sy = bottom - r                // centre du petit anneau
                     const dy = sy - s / 2
                     const reach = s / 2 + r + gap        // distance au grand anneau
-                    const dx = Math.max(84 + 28 + gap + r,
+                    const dx = Math.max(112 * b + gap + r,
                                         Math.sqrt(Math.max(0, reach * reach - dy * dy)))
-                    return { top: top, bottom: bottom, dx: dx, sy: sy, r: r }
+                    return { top: top, bottom: bottom, dx: dx, sy: sy, r: r, b: b }
                 }
                 // Largeur de l'ensemble : du bord gauche du grand anneau au
                 // bord droit du petit.
@@ -1013,7 +1018,9 @@ ApplicationWindow {
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
                 // sur le petit anneau
                 Row {
-                    x: totalRing.x + totalRing.width - width
+                    // Fenêtre large : alignés sur le petit anneau ; étroite : sur
+                    // le bord droit (sinon ils chevauchent le grand anneau)
+                    x: win.wide ? totalRing.x + totalRing.width - width : dial.width - width
                     // Fenêtre large : sur la ligne du titre de la séance
                     y: win.wide ? sessionHeader.y + (36 - height) / 2 - dial.Layout.topMargin : 0
                     spacing: 6
@@ -1228,9 +1235,11 @@ ApplicationWindow {
                     HoverHandler { id: totalHover }
                 }
 
-                // Boutons
+                // Boutons (réduits avec le grand anneau en petite fenêtre)
                 RowLayout {
-                    x: dial.cx - width / 2
+                    scale: dial.g.b
+                    transformOrigin: Item.TopLeft
+                    x: dial.cx - width * scale / 2
                     y: dial.buttonsTop
                     spacing: 16
 
