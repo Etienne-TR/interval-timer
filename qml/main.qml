@@ -860,7 +860,9 @@ ApplicationWindow {
 
                     // Survol de la couronne : aperçu du réglage. L'arc plein
                     // s'arrête au plus court des deux (actuel, sous le
-                    // curseur) ; l'écart entre les deux est estompé.
+                    // curseur) ; l'écart entre les deux est estompé s'il
+                    // serait ajouté, gris (plus foncé que la piste) s'il
+                    // serait retiré.
                     readonly property bool preview: seekArea.enabled && seekArea.onRing && !seekArea.pressed
                     readonly property real lo: preview ? Math.min(win.fraction, seekArea.hoverF) : win.fraction
                     readonly property real hi: preview ? Math.max(win.fraction, seekArea.hoverF) : win.fraction
@@ -877,7 +879,9 @@ ApplicationWindow {
                         }
                     }
                     ShapePath {
-                        strokeColor: mainRing.preview ? Qt.alpha(win.phaseColor, 0.4) : "transparent"
+                        strokeColor: !mainRing.preview ? "transparent"
+                                   : seekArea.hoverF > win.fraction ? Qt.alpha(win.phaseColor, 0.4)
+                                   : win.mix(theme.track, theme.muted, 0.45)
                         strokeWidth: dial.stroke
                         fillColor: "transparent"
                         capStyle: ShapePath.RoundCap
