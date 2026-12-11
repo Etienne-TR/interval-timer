@@ -98,6 +98,8 @@ ApplicationWindow {
         id: settings
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/interval-timer.ini"
         property string blocks: ""     // blocs de la séance, en JSON
+        property string sessionName: "" // nom de la séance (si enregistrée)
+        property string library: ""    // séances enregistrées : [{ name, blocks }], en JSON
         property bool voice: true      // annonces vocales
         property bool sounds: true     // bips de début d'étape et de fin
     }
@@ -146,6 +148,11 @@ ApplicationWindow {
         try { list = JSON.parse(settings.blocks) } catch (e) { }
         if (!Array.isArray(list) || list.length === 0)
             list = legacyBlocks()
+        setBlocks(list)
+    }
+
+    // Remplace les blocs de la séance (liste venue du JSON, nettoyée ici).
+    function setBlocks(list) {
         blockModel.clear()
         for (const b of list) {
             const steps = (Array.isArray(b.steps) ? b.steps : []).map(cleanStep)
@@ -161,6 +168,10 @@ ApplicationWindow {
     }
 
     function saveBlocks() {
+        settings.blocks = JSON.stringify(blocksList())
+    }
+
+    function blocksList() {
         const list = []
         for (let b = 0; b < blockModel.count; b++) {
             const blk = blockModel.get(b)
@@ -171,7 +182,69 @@ ApplicationWindow {
             }
             list.push({ name: blk.name, rounds: blk.rounds, steps: steps })
         }
-        settings.blocks = JSON.stringify(list)
+        return list
+    }
+
+    // ---- Séances enregistrées --------------------------------------------
+    // Bibliothèque de séances nommées. La séance affichée garde son nom ;
+    // ses modifications ne touchent la copie enregistrée qu'à
+    // « Enregistrer ».
+    property var library: []
+    function loadLibrary() {
+        let list = []
+        try { list = JSON.parse(settings.library) } catch (e) { }
+        library = (Array.isArray(list) ? list : [])
+            .filter(x => x && Array.isArray(x.blocks) && x.blocks.length > 0)
+            .map(x => ({ name: String(x.name ?? "").trim() || "Séance", blocks: x.blocks }))
+    }
+    function storeLibrary(list) {
+        list.sort((a, b) => a.name.localeCompare(b.name))
+        library = list
+        settings.library = JSON.stringify(list)
+    }
+    function findSession(name) {
+        const k = name.trim().toLowerCase()
+        return library.findIndex(x => x.name.toLowerCase() === k)
+    }
+    function saveSession(name) {
+        name = name.trim()
+        const list = library.slice()
+        const i = findSession(name)
+        const entry = { name: name, blocks: blocksList() }
+        if (i >= 0) list[i] = entry
+        else list.push(entry)
+        storeLibrary(list)
+        settings.sessionName = name
+    }
+    function openSession(i) {
+        reset()
+        setBlocks(JSON.parse(JSON.stringify(library[i].blocks)))
+        settings.sessionName = library[i].name
+        edited()
+    }
+    function deleteSession(i) {
+        const list = library.slice()
+        list.splice(i, 1)
+        storeLibrary(list)
+    }
+    // Séance affichée identique à sa copie enregistrée ?
+    readonly property bool sessionSaved: {
+        editsVersion; library
+        const i = findSession(settings.sessionName)
+        return settings.sessionName !== "" && i >= 0
+            && JSON.stringify(library[i].blocks) === settings.blocks
+    }
+    // Durée totale d'une liste de blocs (texte), sans toucher au modèle.
+    function blocksDurationText(list) {
+        let sec = 0
+        for (const b of list) {
+            const steps = (b.steps || []).filter(s => s.seconds > 0)
+            if (steps.length === 0) continue
+            if (!(b.rounds > 0)) return "sans fin"
+            for (const s of steps)
+                sec += s.seconds * (s.type === "prep" ? 1 : b.rounds)
+        }
+        return "≈ " + fmt(sec * 1000)
     }
 
     // À appeler après chaque modification des blocs ou des étapes.
@@ -184,7 +257,7 @@ ApplicationWindow {
         voicePrepare.restart()
     }
 
-    Component.onCompleted: { loadBlocks(); editsVersion++; reset(); voicePrepare.restart() }
+    Component.onCompleted: { loadLibrary(); loadBlocks(); editsVersion++; reset(); voicePrepare.restart() }
 
     // ---- Déroulement -------------------------------------------------------
     // phase : "idle" (prêt), "run" (séance en cours, en marche ou en pause)
@@ -297,6 +370,7 @@ ApplicationWindow {
         showStep(block, seq[pos])
         endTime = startAt + phaseMs
         remainingMs = phaseMs
+        countLast = 0
         if (settings.sounds) {
             if (curType === "work") workSound.play()
             else if (curType === "trans") transSound.play()
@@ -410,8 +484,10 @@ ApplicationWindow {
             // Boucle au cas où plusieurs étapes se seraient écoulées d'un coup.
             while (win.running && now >= win.endTime)
                 win.advance(win.endTime)
-            if (win.running)
+            if (win.running) {
                 win.remainingMs = win.endTime - now
+                win.countdownTick()
+            }
         }
     }
 
@@ -423,12 +499,10 @@ ApplicationWindow {
     // ---- Annonces vocales (Piper, voir src/voice.cpp) ----------------------
     readonly property bool voiceAvailable: typeof voice !== "undefined" && voice.available
 
-    function durationWords(sec) {
-        const m = Math.floor(sec / 60), s = sec % 60
-        if (m === 0) return s + (s > 1 ? " secondes" : " seconde")
-        return m + (m > 1 ? " minutes" : " minute") + (s ? " " + s : "")
-    }
-    function stepText(s) { return labelOf(s) + ", " + durationWords(s.seconds) + "." }
+    function stepText(s) { return labelOf(s) + "." }
+    // Décompte des dix dernières secondes d'une étape
+    readonly property var countWords: ["un", "deux", "trois", "quatre", "cinq",
+                                       "six", "sept", "huit", "neuf", "dix"]
     function roundText(b, r) {
         const n = blockRounds(b)
         if (n > 1 && r >= n) return "Dernière répétition."
@@ -458,7 +532,7 @@ ApplicationWindow {
                 }
             }
             texts.push("Séance terminée.")
-            voice.prepare(texts)
+            voice.prepare(win.countWords.concat(texts))
         }
     }
 
@@ -477,6 +551,7 @@ ApplicationWindow {
         voiceQueue = []
         voiceWaiting = ""
         voicePlayer.stop()
+        countPlayer.stop()
     }
     function playNextVoice() {
         if (voiceQueue.length === 0)
@@ -494,6 +569,29 @@ ApplicationWindow {
     }
 
     Timer { id: voiceDelay; interval: 450; onTriggered: win.playNextVoice() }
+
+    // Décompte : 10, 9 … 1 aux dix dernières secondes de chaque étape (pas
+    // au tout début d'une étape courte, et jamais par-dessus l'annonce).
+    property int countLast: 0
+    function countdownTick() {
+        const n = Math.ceil(remainingMs / 1000)
+        if (n < 1 || n > 10 || n === countLast || n >= Math.ceil(phaseMs / 1000))
+            return
+        countLast = n
+        if (!voiceAvailable || !settings.voice || voiceQueue.length > 0 || voiceWaiting !== ""
+                || voicePlayer.playbackState === MediaPlayer.PlayingState)
+            return
+        const url = voice.cached(countWords[n - 1])
+        if (url.toString() === "")
+            return              // pas encore synthétisé : on se tait
+        countPlayer.source = url
+        countPlayer.play()
+    }
+
+    MediaPlayer {
+        id: countPlayer
+        audioOutput: AudioOutput { }
+    }
 
     MediaPlayer {
         id: voicePlayer
@@ -979,6 +1077,37 @@ ApplicationWindow {
             Layout.alignment: Qt.AlignTop
             spacing: 12
 
+            // ---- Séance : nom, ouverture, enregistrement --------------------
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Label {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    text: settings.sessionName !== "" ? settings.sessionName : "Séance sans nom"
+                    color: settings.sessionName !== "" ? theme.text : theme.muted
+                    font.pixelSize: 17
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+                Label {
+                    visible: settings.sessionName !== "" && !win.sessionSaved
+                    text: "modifiée"
+                    color: theme.muted
+                    font.pixelSize: 13
+                    Layout.rightMargin: 4
+                }
+                FlatButton {
+                    text: "Ouvrir"
+                    enabled: !win.sessionActive
+                    onClicked: openDialog.open()
+                }
+                FlatButton {
+                    text: "Enregistrer"
+                    onClicked: saveDialog.openWith(settings.sessionName)
+                }
+            }
+
             // ---- Blocs et étapes : lignes simples, un clic ouvre l'édition ----
             Flickable {
                 id: blocksView
@@ -1088,7 +1217,7 @@ ApplicationWindow {
         }
     }
 
-    // ---- Ligne d'étape : ⋮⋮ ●  Libellé  type ……… 0:50 -----------------------
+    // ---- Ligne d'étape : ⋮⋮ ●  Libellé ……… 0:50 (type : la pastille) ------
     // Clic : édition. Glisser la ligne : la déplacer (dans son bloc).
     component StepRow: Item {
         id: wrapper
@@ -1201,14 +1330,6 @@ ApplicationWindow {
                 }
 
                 Label {
-                    // Type rappelé seulement s'il diffère du libellé
-                    visible: wrapper.label !== "" && wrapper.label !== win.typeName(wrapper.type)
-                    text: win.typeName(wrapper.type)
-                    color: theme.muted
-                    font.pixelSize: 13
-                }
-
-                Label {
                     text: wrapper.seconds > 0 ? win.fmt(wrapper.seconds * 1000) : "sautée"
                     color: wrapper.seconds > 0 ? theme.text : theme.muted
                     font.pixelSize: 15
@@ -1302,6 +1423,7 @@ ApplicationWindow {
         id: db
         property string primaryText: "Enregistrer"
         property bool canDelete: false
+        property bool primaryEnabled: true
         signal deleteClicked()
         signal cancelClicked()
         signal primaryClicked()
@@ -1316,7 +1438,7 @@ ApplicationWindow {
         }
         Item { Layout.fillWidth: true }
         FlatButton { text: "Annuler"; onClicked: db.cancelClicked() }
-        FlatButton { text: db.primaryText; primary: true; onClicked: db.primaryClicked() }
+        FlatButton { text: db.primaryText; primary: true; enabled: db.primaryEnabled; onClicked: db.primaryClicked() }
     }
 
     // ---- Édition d'une étape ---------------------------------------------
@@ -1560,6 +1682,177 @@ ApplicationWindow {
                 onDeleteClicked: blockEditor.remove()
                 onCancelClicked: blockEditor.close()
                 onPrimaryClicked: blockEditor.save()
+            }
+        }
+    }
+
+    // ---- Enregistrer la séance -------------------------------------------
+    ModalPopup {
+        id: saveDialog
+
+        readonly property string name: sessionNameField.text.trim()
+        // Autre séance du même nom (la séance ouverte se remplace sans avertir)
+        readonly property bool clash: {
+            win.library
+            return name !== "" && win.findSession(name) >= 0
+                && name.toLowerCase() !== settings.sessionName.toLowerCase()
+        }
+
+        function openWith(n) {
+            sessionNameField.text = n
+            open()
+        }
+        function save() {
+            if (name === "")
+                return
+            win.saveSession(name)
+            close()
+        }
+
+        onOpened: { sessionNameField.forceActiveFocus(); sessionNameField.selectAll() }
+
+        contentItem: ColumnLayout {
+            spacing: 14
+
+            Label {
+                text: "Enregistrer la séance"
+                color: theme.text
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+            }
+
+            FieldLabel { text: "Nom" }
+            TextField {
+                id: sessionNameField
+                Layout.fillWidth: true
+                placeholderText: "Séance du mardi"
+                font.pixelSize: 15
+                selectByMouse: true
+                onAccepted: saveDialog.save()
+            }
+            Label {
+                visible: saveDialog.clash
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "Une séance porte déjà ce nom : elle sera remplacée."
+                color: theme.danger
+                font.pixelSize: 13
+            }
+
+            DialogButtons {
+                primaryText: saveDialog.clash ? "Remplacer" : "Enregistrer"
+                primaryEnabled: saveDialog.name !== ""
+                onCancelClicked: saveDialog.close()
+                onPrimaryClicked: saveDialog.save()
+            }
+        }
+    }
+
+    // ---- Ouvrir une séance -----------------------------------------------
+    // Clic sur une séance : elle remplace la séance affichée. « × » la
+    // retire de la liste (second clic pour confirmer).
+    ModalPopup {
+        id: openDialog
+
+        property int confirmIndex: -1
+        onAboutToShow: confirmIndex = -1
+
+        contentItem: ColumnLayout {
+            spacing: 14
+
+            Label {
+                text: "Ouvrir une séance"
+                color: theme.text
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+            }
+
+            Label {
+                visible: win.library.length === 0
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "Aucune séance enregistrée. « Enregistrer » garde la séance affichée sous un nom."
+                color: theme.muted
+                font.pixelSize: 14
+            }
+
+            ListView {
+                id: libraryList
+                visible: win.library.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, win.height * 0.6)
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: win.library
+                ScrollBar.vertical: ScrollBar { policy: libraryList.contentHeight > libraryList.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+
+                delegate: Rectangle {
+                    id: libRow
+                    required property int index
+                    required property var modelData
+                    readonly property bool current: modelData.name === settings.sessionName
+                    readonly property bool confirming: openDialog.confirmIndex === index
+                    width: libraryList.width
+                    height: 48
+                    radius: 6
+                    color: libMouse.containsMouse ? theme.hover : "transparent"
+
+                    MouseArea {
+                        id: libMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            win.openSession(libRow.index)
+                            openDialog.close()
+                        }
+                    }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 4
+                        spacing: 8
+                        Label {
+                            Layout.fillWidth: true
+                            text: libRow.modelData.name
+                            color: theme.text
+                            font.pixelSize: 15
+                            font.weight: libRow.current ? Font.DemiBold : Font.Normal
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            text: win.blocksDurationText(libRow.modelData.blocks)
+                            color: theme.muted
+                            font.pixelSize: 13
+                            font.features: { "tnum": 1 }
+                        }
+                        FlatButton {
+                            implicitHeight: 32
+                            leftPadding: libRow.confirming ? 10 : 0
+                            rightPadding: libRow.confirming ? 10 : 0
+                            implicitWidth: libRow.confirming ? implicitContentWidth + 20 : 32
+                            text: libRow.confirming ? "Supprimer" : "×"
+                            tint: libRow.confirming ? theme.danger : theme.muted
+                            ToolTip.visible: hovered && !libRow.confirming
+                            ToolTip.delay: 600
+                            ToolTip.text: "Retirer de la liste"
+                            onClicked: {
+                                if (libRow.confirming) {
+                                    openDialog.confirmIndex = -1
+                                    win.deleteSession(libRow.index)
+                                } else {
+                                    openDialog.confirmIndex = libRow.index
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                FlatButton { text: "Fermer"; onClicked: openDialog.close() }
             }
         }
     }

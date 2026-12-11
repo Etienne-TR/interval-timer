@@ -10,9 +10,15 @@ début de chaque phase.
   étape » et « Ajouter un bloc » en créent ; une étape se déplace dans son
   bloc en glissant sa ligne.
 - Étape : libellé, type (préparation, travail, transition, récupération),
-  durée. La couleur et le son dépendent du type. La préparation n'est jouée
+  durée. La couleur (pastille devant le libellé) et le son dépendent du type. La préparation n'est jouée
   qu'à la première répétition de son bloc ; la séance s'arrête sur son
   dernier temps de travail. Une étape à 0:00 est sautée.
+- Séances enregistrées : « Enregistrer » garde la séance affichée sous un
+  nom (un nom déjà pris la remplace, après avertissement) ; « Ouvrir » liste
+  les séances enregistrées, avec leur durée ; un clic en remplace la séance
+  affichée, « × » puis « Supprimer » en retire une. Le nom de la séance est
+  affiché au-dessus des blocs, suivi de « modifiée » si elle a changé depuis
+  son enregistrement.
 - Fenêtre large (≥ 760 px) : minuteur à gauche, blocs à droite ; fenêtre
   étroite : l'un au-dessus de l'autre.
 - Petit anneau à côté du grand : temps écoulé sur temps total de la séance ;
@@ -24,7 +30,8 @@ début de chaque phase.
 - Deux pictos en haut à droite du minuteur coupent ou activent les bips et
   l'annonce vocale.
 - Annonce vocale hors ligne (Piper, voix française « siwis ») : la
-  répétition, puis le libellé et la durée de chaque étape. Les phrases sont
+  répétition, puis le libellé de chaque étape ; décompte « dix … un » sur
+  les dix dernières secondes de chaque étape. Les phrases sont
   synthétisées à l'avance et gardées dans `~/.cache/interval-timer/voice`.
 - Lecture / pause et remise à zéro (raccourcis : `Espace`, `R`, `Ctrl+Q`), étape suivante (`N` ou `→`).
 - Durées réglables de 0:00 à 60:00 (par pas de 5 s, ou saisie `m:ss`),
