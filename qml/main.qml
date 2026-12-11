@@ -498,11 +498,17 @@ ApplicationWindow {
     // cours (fraction de sa durée). Pendant le geste, le temps est figé ; au
     // lâcher, il repart (étape finie si on est allé jusqu'au bout).
     property bool seeking: false
+    // Fraction ramenée à la seconde entière la plus proche de l'étape
+    function snapF(f) {
+        const n = Math.round(phaseMs / 1000)
+        f = Math.max(0, Math.min(1, f))
+        return n > 0 ? Math.round(f * n) / n : f
+    }
     function seekTo(f) {
         if (!prepareRun())
             return
         seeking = true
-        remainingMs = Math.max(0, Math.min(1, f)) * phaseMs
+        remainingMs = snapF(f) * phaseMs
     }
     function endSeek() {
         if (!seeking)
@@ -684,15 +690,10 @@ ApplicationWindow {
     }
 
     // ---- Textes ------------------------------------------------------------
-    // Avec les dixièmes : « 4,3 s » sous une minute, sinon « 1:05,3 ». La
-    // bulle du grand anneau bouge ainsi avec le curseur, même au sein d'une
-    // seconde.
-    function fmtTenths(ms) {
-        const t = Math.round(ms / 100)
-        const m = Math.floor(t / 600)
-        const sec = Math.floor((t % 600) / 10)
-        if (m === 0) return sec + "," + (t % 10) + " s"
-        return m + ":" + (sec < 10 ? "0" : "") + sec + "," + (t % 10)
+    // Bulle du grand anneau : « 4 s » sous une minute, sinon « 1:05 »
+    function fmtSeek(ms) {
+        const t = Math.round(ms / 1000)
+        return t < 60 ? t + " s" : fmt(t * 1000)
     }
     function fmt(ms) {
         const s = Math.ceil(ms / 1000)
@@ -960,7 +961,7 @@ ApplicationWindow {
                         cursor = Qt.point(mouse.x, mouse.y)
                         onRing = hit(mouse.x, mouse.y)
                         if (!pressed) {
-                            hoverF = polar(mouse.x, mouse.y).f
+                            hoverF = win.snapF(polar(mouse.x, mouse.y).f)   // par seconde
                             return
                         }
                         let f = polar(mouse.x, mouse.y).f
@@ -1013,7 +1014,7 @@ ApplicationWindow {
                     Label {
                         id: tipText
                         anchors.centerIn: parent
-                        text: win.fmtTenths(seekTip.f * win.phaseMs)
+                        text: win.fmtSeek(seekTip.f * win.phaseMs)
                         color: theme.text
                         font.pixelSize: 17
                         font.weight: Font.DemiBold
