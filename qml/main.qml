@@ -755,7 +755,7 @@ ApplicationWindow {
             r = 1
             if (b < 0) return ""
         }
-        return short ? r + "/" + blockRounds(b) : "Rép. " + r + " sur " + blockRounds(b)
+        return "Rép. " + r + (short ? "/" : " sur ") + blockRounds(b)
     }
 
     // Raccourcis : Espace = lecture / pause, R = remise à zéro, N ou → =
@@ -1201,11 +1201,11 @@ ApplicationWindow {
                             Layout.maximumWidth: totalRing.width * 0.8
                             elide: Text.ElideRight
                             horizontalAlignment: Text.AlignHCenter
-                            // Petit anneau étroit : forme courte « 1/4 »
+                            // Petit anneau étroit : forme courte « Rép. 1/4 »
                             text: totalRing.width < 110 ? win.cycleText(true) : win.cycleText()
                             color: theme.text
                             // (forme courte : plus grande, elle tient quand même)
-                            font.pixelSize: Math.max(11, totalRing.width * (totalRing.width < 110 ? 0.13 : 0.1))
+                            font.pixelSize: Math.max(10, totalRing.width * (totalRing.width < 110 ? 0.11 : 0.1))
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter
