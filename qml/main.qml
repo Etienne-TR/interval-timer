@@ -1180,7 +1180,7 @@ ApplicationWindow {
                             text: { const b = win.phase === "idle" ? win.nextPlayable(0) : win.block
                                     return b >= 0 ? "Bloc " + (b + 1) + " sur " + blockModel.count : "" }
                             color: theme.muted
-                            font.pixelSize: Math.max(9, totalRing.width * 0.09)
+                            font.pixelSize: Math.max(9, totalRing.width * 0.1)
                         }
                     }
 
