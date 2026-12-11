@@ -968,18 +968,35 @@ ApplicationWindow {
                     onCanceled: win.endSeek()
                     onExited: onRing = false
                 }
-                // Point au bout de l'arc (au survol et pendant le geste).
-                // Couleur de l'étape cerclée du fond.
+                // Poignée au bout de l'arc (au survol et pendant le geste) :
+                // rond plein du fond, cerclé de la couleur de l'étape, avec
+                // trois traits de grip dans le sens de l'anneau.
                 Rectangle {
+                    id: knob
                     readonly property real a: 2 * Math.PI * win.fraction
                     visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
-                    width: dial.stroke * 0.8; height: width; radius: width / 2
+                    width: dial.stroke * 1.15; height: width; radius: width / 2
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
                     y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
-                    color: win.phaseColor
+                    rotation: win.fraction * 360
+                    color: theme.bg
                     border.width: 2
-                    border.color: theme.bg
+                    border.color: win.phaseColor
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: knob.width * 0.1
+                        Repeater {
+                            model: 3
+                            Rectangle {
+                                width: 1.5
+                                height: knob.width * 0.38
+                                radius: 0.75
+                                color: theme.muted
+                            }
+                        }
+                    }
                 }
+
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
                 // sur le petit anneau
                 Row {
