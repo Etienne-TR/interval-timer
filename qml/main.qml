@@ -924,7 +924,9 @@ ApplicationWindow {
 
                 // Cliquer ou glisser sur l'anneau : régler le temps restant
                 // (l'arc et le grand chiffre suivent le geste). Seule la
-                // couronne réagit ; au survol, la poignée suit le curseur.
+                // couronne réagit ; au survol, la poignée apparaît au bout de
+                // l'arc et un petit rond marque sous le curseur la future
+                // extrémité.
                 MouseArea {
                     id: seekArea
                     anchors.fill: mainRing
@@ -970,13 +972,12 @@ ApplicationWindow {
                     onCanceled: win.endSeek()
                     onExited: onRing = false
                 }
-                // Poignée : sous le curseur au survol (l'arc, lui, ne bouge
-                // qu'au clic), au bout de l'arc pendant le geste :
+                // Poignée au bout de l'arc (au survol et pendant le geste) :
                 // rond plein du fond, dans l'épaisseur du trait, garni d'une
                 // grille de points de grip.
                 Rectangle {
                     id: knob
-                    readonly property real a: 2 * Math.PI * (seekArea.pressed ? win.fraction : seekArea.hoverF)
+                    readonly property real a: 2 * Math.PI * win.fraction
                     visible: seekArea.enabled && (seekArea.onRing || seekArea.pressed)
                     width: dial.stroke * 0.82; height: width; radius: width / 2
                     x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
@@ -997,6 +998,18 @@ ApplicationWindow {
                             Rectangle { width: 3; height: 3; radius: 1.5; color: theme.muted }
                         }
                     }
+                }
+
+                // Future extrémité : petit rond sous le curseur, au survol
+                Rectangle {
+                    readonly property real a: 2 * Math.PI * seekArea.hoverF
+                    visible: seekArea.enabled && seekArea.onRing && !seekArea.pressed
+                    width: dial.stroke * 0.4; height: width; radius: width / 2
+                    x: mainRing.x + dial.size / 2 + dial.radius * Math.sin(a) - width / 2
+                    y: mainRing.y + dial.size / 2 - dial.radius * Math.cos(a) - height / 2
+                    color: theme.bg
+                    border.width: 1
+                    border.color: theme.muted
                 }
 
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
