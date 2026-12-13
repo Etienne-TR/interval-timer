@@ -762,7 +762,7 @@ ApplicationWindow {
             if (b < 0) return null
             r = 1; sq = sequenceFor(b, 1); pos = 0
         }
-        const at = (bb, i) => ({ b: bb, label: labelOf(stepAt(bb, i)), type: stepAt(bb, i).type })
+        const at = (bb, i) => ({ b: bb, label: labelOf(stepAt(bb, i)), type: stepAt(bb, i).type, seconds: stepAt(bb, i).seconds })
         if (pos + 1 < sq.length) return at(b, sq[pos + 1])
         if (!isLastRoundOf(b, r)) {
             const nx = sequenceFor(b, r + 1)
@@ -770,6 +770,11 @@ ApplicationWindow {
         }
         const nb = nextPlayable(b + 1)
         return nb < 0 ? null : at(nb, sequenceFor(nb, 1)[0])
+    }
+    function nextDuration() {
+        if (phase === "done") return ""
+        const n = nextStep()
+        return n && n.seconds > 0 ? fmt(n.seconds * 1000) : ""
     }
     function nextText() {
         if (phase === "done") return ""
@@ -884,9 +889,8 @@ ApplicationWindow {
 
                     // Survol de la couronne : aperçu du réglage. L'arc plein
                     // s'arrête au plus court des deux (actuel, sous le
-                    // curseur) ; l'écart entre les deux est estompé s'il
-                    // serait ajouté, gris (plus foncé que la piste) s'il
-                    // serait retiré.
+                    // curseur) ; l'écart entre les deux, qui changerait de
+                    // teinte, est en teinte intermédiaire.
                     readonly property bool preview: seekArea.enabled && seekArea.onRing && !seekArea.pressed
                     // Départ de la couronne : début de l'étape en cours sur
                     // l'anneau fin (fraction de tour depuis 12 h, sens horaire).
@@ -917,8 +921,7 @@ ApplicationWindow {
                     }
                     ShapePath {
                         strokeColor: !mainRing.preview ? "transparent"
-                                   : seekArea.hoverF > win.fraction ? win.mix(win.phaseColor, theme.bg, 0.55)   // teinte pâle, opaque
-                                   : win.mix(theme.track, theme.muted, 0.22)
+                                   : win.mix(win.phaseColor, theme.bg, 0.5)   // zone qui changerait (ajoutée ou retirée) : teinte intermédiaire de la phase
                         strokeWidth: dial.stroke
                         fillColor: "transparent"
                         capStyle: ShapePath.FlatCap
@@ -1106,42 +1109,61 @@ ApplicationWindow {
                     }
                 }
 
-                ColumnLayout {
+                // Le décompte est centré dans l'anneau ; le nom de l'étape en
+                // cours est posé au-dessus, l'étape suivante en dessous.
+                Label {
+                    id: countdown
                     anchors.centerIn: mainRing
+                    text: win.fmt(win.remainingMs)
+                    color: theme.text
+                    font.pixelSize: Math.max(32, dial.size * 0.22)
+                    font.weight: Font.Light
+                    font.features: { "tnum": 1 }
+                    opacity: !win.running && win.phase === "run" ? 0.5 : 1
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                }
+                Label {
+                    anchors.horizontalCenter: countdown.horizontalCenter
+                    anchors.bottom: countdown.top
+                    anchors.bottomMargin: 4
+                    width: Math.min(implicitWidth, dial.size * 0.75)
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: win.centerLabel()
+                    color: win.phaseColor
+                    font.pixelSize: Math.max(14, dial.size * 0.07)
+                    font.weight: Font.DemiBold
+                }
+                // Étape suivante : même motif que l'étape en cours (nom puis
+                // durée), en gris et bien plus petit, pour ne pas lui faire
+                // concurrence ; « Fin » à la dernière.
+                ColumnLayout {
+                    anchors.horizontalCenter: countdown.horizontalCenter
+                    anchors.top: countdown.bottom
+                    anchors.topMargin: dial.size * 0.02
                     width: dial.size * 0.75
-                    spacing: 4
+                    spacing: 2
+                    visible: win.phase !== "done"
 
                     Label {
+                        id: nextLine
                         Layout.alignment: Qt.AlignHCenter
                         Layout.maximumWidth: parent.width
                         elide: Text.ElideRight
-                        text: win.centerLabel()
-                        color: win.phaseColor
-                        font.pixelSize: Math.max(14, dial.size * 0.07)
+                        text: win.nextText()
+                        color: win.mix(theme.text, theme.bg, 0.5)
+                        font.pixelSize: Math.max(11, dial.size * 0.04)
                         font.weight: Font.DemiBold
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
-                        text: win.fmt(win.remainingMs)
-                        color: theme.text
-                        font.pixelSize: Math.max(32, dial.size * 0.22)
+                        visible: text !== ""
+                        text: win.nextDuration()
+                        // Toujours le gris du décompte en pause, que ça tourne ou non.
+                        color: win.mix(theme.text, theme.bg, 0.5)
+                        font.pixelSize: Math.max(13, dial.size * 0.065)
                         font.weight: Font.Light
                         font.features: { "tnum": 1 }
-                        opacity: !win.running && win.phase === "run" ? 0.5 : 1
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
-                    }
-                    // Étape suivante : son nom seul, en gris et plus petit,
-                    // pour ne pas concurrencer l'étape en cours (seule en
-                    // couleur) ; « Fin » à la dernière.
-                    Label {
-                        id: nextLine
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.maximumWidth: dial.size * 0.6
-                        visible: win.phase !== "done"
-                        elide: Text.ElideRight
-                        text: win.nextText()
-                        color: theme.muted
-                        font.pixelSize: Math.max(13, dial.size * 0.056)
                     }
                 }
 
