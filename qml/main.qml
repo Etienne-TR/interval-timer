@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Effects
 import QtQuick.Dialogs
 import QtMultimedia
 import QtCore
@@ -109,11 +110,17 @@ ApplicationWindow {
         property string colorRest: ""
     }
 
-    // Séance = suite de blocs { name, rounds (1 à 99), steps }, chaque
-    // bloc ayant sa liste d'étapes { label, type, seconds }.
+    // Séance = suite de blocs { name, rounds (1 à 99), prep, steps }, chaque
+    // bloc ayant sa préparation (secondes, jouée une fois avant la première
+    // répétition ; 0 : aucune) et sa liste d'étapes { label, type, seconds }.
     ListModel { id: blockModel }
 
     function stepsOf(b) { return blockModel.get(b).steps }
+    // Étape d'indice i du bloc b ; i < 0 : sa préparation.
+    function stepAt(b, i) {
+        return i < 0 ? { label: "", type: "prep", seconds: blockModel.get(b).prep }
+                     : stepsOf(b).get(i)
+    }
     readonly property bool multiBlock: blockModel.count > 1
 
     // Ancien format (une liste d'étapes et un nombre de répétitions, ou les
@@ -124,11 +131,10 @@ ApplicationWindow {
         try { steps = JSON.parse(old("steps", "")) } catch (e) { }
         if (!Array.isArray(steps) || steps.length === 0) {
             const n = (k, d) => Number(old(k, d))
-            const prep = n("prepSeconds", 20), work = n("workSeconds", 50)
+            const work = n("workSeconds", 50)
             const work2 = n("work2Seconds", 0), trans = n("transSeconds", 0)
             const rest = n("restSeconds", 90)
             steps = []
-            if (prep > 0) steps.push({ label: "Préparation", type: "prep", seconds: prep })
             steps.push({ label: work2 > 0 ? "Travail 1" : "Travail", type: "work", seconds: work })
             if (trans > 0) steps.push({ label: "Transition", type: "trans", seconds: trans })
             if (work2 > 0) {
@@ -137,7 +143,8 @@ ApplicationWindow {
             }
             steps.push({ label: "Récupération", type: "rest", seconds: rest })
         }
-        return [{ name: "Circuit", rounds: Number(old("rounds", 4)) || 1, steps: steps }]
+        return [{ name: "Circuit", rounds: Number(old("rounds", 4)) || 1,
+                  prep: Number(old("prepSeconds", 20)) || 0, steps: steps }]
     }
 
     function cleanStep(s) {
@@ -146,6 +153,19 @@ ApplicationWindow {
             type: typeKeys.includes(s.type) ? s.type : "work",
             seconds: Math.max(0, Number(s.seconds) || 0)
         }
+    }
+
+    // Anciens blocs : leur première étape de type préparation (jouée une
+    // seule fois, à la première répétition) devient la préparation du bloc.
+    function migrateBlock(b) {
+        const steps = Array.isArray(b.steps) ? b.steps.slice() : []
+        let prep = Number(b.prep)
+        if (b.prep === undefined) {
+            prep = 0
+            if (steps.length > 0 && steps[0].type === "prep")
+                prep = Number(steps.shift().seconds) || 0
+        }
+        return { name: b.name, rounds: b.rounds, prep: Math.max(0, prep || 0), steps: steps }
     }
 
     function loadBlocks() {
@@ -159,14 +179,16 @@ ApplicationWindow {
     // Remplace les blocs de la séance (liste venue du JSON, nettoyée ici).
     function setBlocks(list) {
         blockModel.clear()
-        for (const b of list) {
-            const steps = (Array.isArray(b.steps) ? b.steps : []).map(cleanStep)
+        for (const raw of list) {
+            const b = migrateBlock(raw)
+            const steps = b.steps.map(cleanStep)
             if (steps.length === 0)
                 steps.push(cleanStep({ type: "work", seconds: 30 }))
             blockModel.append({
                 name: String(b.name ?? ""),
                 // (anciens blocs « sans fin », à 0 : une répétition)
                 rounds: Math.max(1, Math.min(99, Number(b.rounds) || 1)),
+                prep: b.prep,
                 steps: steps
             })
         }
@@ -186,7 +208,7 @@ ApplicationWindow {
                 const s = blk.steps.get(i)
                 steps.push({ label: s.label, type: s.type, seconds: s.seconds })
             }
-            list.push({ name: blk.name, rounds: blk.rounds, steps: steps })
+            list.push({ name: blk.name, rounds: blk.rounds, prep: blk.prep, steps: steps })
         }
         return list
     }
@@ -201,7 +223,7 @@ ApplicationWindow {
         try { list = JSON.parse(settings.library) } catch (e) { }
         library = (Array.isArray(list) ? list : [])
             .filter(x => x && Array.isArray(x.blocks) && x.blocks.length > 0)
-            .map(x => ({ name: String(x.name ?? "").trim() || "Séance", blocks: x.blocks }))
+            .map(x => ({ name: String(x.name ?? "").trim() || "Séance", blocks: x.blocks.map(migrateBlock) }))
     }
     function storeLibrary(list) {
         list.sort((a, b) => a.name.localeCompare(b.name))
@@ -247,6 +269,7 @@ ApplicationWindow {
             const steps = (b.steps || []).filter(s => s.seconds > 0)
             if (steps.length === 0) continue
             const n = Math.max(1, Number(b.rounds) || 1)
+            sec += Number(b.prep) || 0
             for (const s of steps)
                 sec += s.seconds * (s.type === "prep" ? 1 : n)
         }
@@ -283,8 +306,9 @@ ApplicationWindow {
 
     readonly property bool sessionActive: phase === "run"
     readonly property color phaseColor: colorOf(curType)
+    // Avancement de l'étape en cours (0 au début, 1 à la fin)
     readonly property real fraction: phase === "done" ? 1
-        : phaseMs > 0 ? Math.max(0, Math.min(1, remainingMs / phaseMs)) : 0
+        : phaseMs > 0 ? Math.max(0, Math.min(1, 1 - remainingMs / phaseMs)) : 0
     readonly property real elapsedMs: phase === "idle" ? 0
         : elapsedBaseMs + (phase === "run" ? Math.max(0, phaseMs - remainingMs) : 0)
     // Temps total de la séance
@@ -306,9 +330,9 @@ ApplicationWindow {
         return true
     }
 
-    // Étapes jouées à la répétition r du bloc b : les étapes à 0 sont
-    // sautées, la préparation n'est jouée qu'à la première répétition du
-    // bloc, et la séance s'arrête sur le dernier temps de travail (ni
+    // Étapes jouées à la répétition r du bloc b (-1 : sa préparation) : les
+    // étapes à 0 sont sautées, la préparation n'est jouée qu'à la première
+    // répétition du bloc, et la séance s'arrête sur le dernier temps de travail (ni
     // transition ni récupération avant la fin).
     function sequenceFor(b, r) {
         const steps = stepsOf(b)
@@ -324,6 +348,8 @@ ApplicationWindow {
         if (isLastRoundOf(b, r) && isFinalBlock(b) && idx.some(i => steps.get(i).type === "work"))
             while (["trans", "rest"].includes(steps.get(idx[idx.length - 1]).type))
                 idx.pop()
+        if (r === 1 && idx.length && blockModel.get(b).prep > 0)
+            idx.unshift(-1)
         return idx
     }
 
@@ -334,13 +360,13 @@ ApplicationWindow {
                 continue
             for (let r = 1; r <= blockRounds(b); r++)
                 for (const i of sequenceFor(b, r))
-                    ms += stepsOf(b).get(i).seconds * 1000
+                    ms += stepAt(b, i).seconds * 1000
         }
         return ms
     }
 
     function showStep(b, i) {
-        const s = stepsOf(b).get(i)
+        const s = stepAt(b, i)
         curType = s.type
         curLabel = labelOf(s)
         phaseMs = s.seconds * 1000
@@ -387,7 +413,7 @@ ApplicationWindow {
     property bool introPending: false
     function stepIntro() {
         const pos = seqPos
-        const s = stepsOf(block).get(seq[pos])
+        const s = stepAt(block, seq[pos])
         if (settings.sounds) {
             if (curType === "work") workSound.play()
             else if (curType === "trans") transSound.play()
@@ -400,7 +426,7 @@ ApplicationWindow {
         const texts = []
         if (multiBlock && round === 1 && pos === 0 && blockModel.get(block).name !== "")
             texts.push(blockModel.get(block).name + ".")
-        const firstMain = seq.findIndex(i => stepsOf(block).get(i).type !== "prep")
+        const firstMain = seq.findIndex(i => stepAt(block, i).type !== "prep")
         if (pos === firstMain && blockRounds(block) !== 1)
             texts.push(roundText(block, round))
         texts.push(stepText(s))
@@ -494,7 +520,7 @@ ApplicationWindow {
         advance(Date.now())
     }
 
-    // Glisser sur le grand anneau : règle le temps restant de l'étape en
+    // Glisser sur le grand anneau : règle l'avancement de l'étape en
     // cours (fraction de sa durée). Pendant le geste, le temps est figé ; au
     // lâcher, il repart (étape finie si on est allé jusqu'au bout).
     property bool seeking: false
@@ -502,7 +528,7 @@ ApplicationWindow {
         if (!prepareRun())
             return
         seeking = true
-        remainingMs = Math.max(0, Math.min(1, f)) * phaseMs
+        remainingMs = (1 - Math.max(0, Math.min(1, f))) * phaseMs
     }
     function endSeek() {
         if (!seeking)
@@ -589,6 +615,10 @@ ApplicationWindow {
                 const blk = blockModel.get(b)
                 if (win.multiBlock && blk.name !== "")
                     texts.push(blk.name + ".")
+                if (blk.prep > 0) {
+                    const ps = win.stepAt(b, -1)
+                    texts.push(win.stepText(ps), win.soonText(win.labelOf(ps)))
+                }
                 for (let i = 0; i < blk.steps.count; i++)
                     if (blk.steps.get(i).seconds > 0) {
                         texts.push(win.stepText(blk.steps.get(i)))
@@ -606,6 +636,8 @@ ApplicationWindow {
             for (let b = 0; b < blockModel.count; b++)
                 for (let i = 0; i < win.stepsOf(b).count; i++)
                     longest = Math.max(longest, win.stepsOf(b).get(i).seconds)
+            for (let b = 0; b < blockModel.count; b++)
+                longest = Math.max(longest, blockModel.get(b).prep)
             const tens = Object.values(win.tensWords)
             for (let n = 70; n < longest; n += 10)
                 tens.push(win.minutesText(n))
@@ -727,7 +759,7 @@ ApplicationWindow {
             if (b < 0) return null
             r = 1; sq = sequenceFor(b, 1); pos = 0
         }
-        const at = (bb, i) => ({ b: bb, label: labelOf(stepsOf(bb).get(i)), type: stepsOf(bb).get(i).type })
+        const at = (bb, i) => ({ b: bb, label: labelOf(stepAt(bb, i)), type: stepAt(bb, i).type })
         if (pos + 1 < sq.length) return at(b, sq[pos + 1])
         if (!isLastRoundOf(b, r)) {
             const nx = sequenceFor(b, r + 1)
@@ -743,19 +775,6 @@ ApplicationWindow {
         const name = blockModel.get(n.b).name
         const showBlock = multiBlock && name !== "" && n.b !== (phase === "idle" ? nextPlayable(0) : block)
         return (showBlock ? name + " · " : "") + n.label
-    }
-
-    function cycleText(short) {
-        // Avant le départ : comme au départ, première répétition du premier
-        // bloc joué.
-        editsVersion                // à recalculer après une modification
-        let b = block, r = round
-        if (phase === "idle") {
-            b = nextPlayable(0)
-            r = 1
-            if (b < 0) return ""
-        }
-        return "Rép. " + r + (short ? "/" : " sur ") + blockRounds(b)
     }
 
     // Raccourcis : Espace = lecture / pause, R = remise à zéro, N ou → =
@@ -791,8 +810,8 @@ ApplicationWindow {
             // liste des blocs : l'espace en trop va en bas. Fenêtre large :
             // autant de marge sous les boutons qu'au-dessus du grand anneau,
             // quand la hauteur limite la taille.
-            // Anneaux : l'étape en cours (grand) et la séance entière
-            // (petit, en bas à droite, dans l'angle laissé libre par le grand).
+            // Anneau : l'étape en cours ; sous les boutons, la barre de la
+            // séance entière.
             Item {
                 id: dial
                 Layout.fillWidth: true
@@ -814,12 +833,8 @@ ApplicationWindow {
                                                  : geom(fitSize(width, win.height * 0.55)).bottom
 
                 // Grand anneau en haut ; dessous, la rangée de boutons
-                // (80 px) et, à sa droite, le petit anneau (diamètre 0,42 × le
-                // grand), bas alignés. Le petit anneau s'écarte autant qu'il
-                // faut pour ne toucher ni Suivant ni le grand anneau.
-                readonly property real gap: 12
-                readonly property real k: 0.42
-
+                // (80 px), puis la barre de la séance (une pastille par
+                // répétition) avec le temps restant à son extrémité.
                 // Pour un grand anneau de diamètre s (origine : haut du grand
                 // anneau, centre horizontal du grand anneau).
                 // Échelle des boutons : taille normale tant que le grand
@@ -828,30 +843,16 @@ ApplicationWindow {
                 function buttonScale(s) { return Math.min(1, Math.max(0.55, s / 280)) }
                 function geom(s) {
                     const b = buttonScale(s)
-                    const r = s * k / 2
                     const top = s + 14 * b               // haut des boutons
-                    const bottom = top + 80 * b
-                    const sy = bottom - r                // centre du petit anneau
-                    const dy = sy - s / 2
-                    const reach = s / 2 + r + gap        // distance au grand anneau
-                    const dx = Math.max(112 * b + gap + r,
-                                        Math.sqrt(Math.max(0, reach * reach - dy * dy)))
-                    return { top: top, bottom: bottom, dx: dx, sy: sy, r: r, b: b }
+                    const barTop = top + 80 * b + 18 * b // haut de la barre
+                    const bottom = barTop + 22 * b
+                    return { top: top, barTop: barTop, bottom: bottom, b: b }
                 }
-                // Largeur de l'ensemble : du bord gauche du grand anneau au
-                // bord droit du petit.
-                function spanOf(s, g) { return s / 2 + g.dx + g.r }
-                // Plus grand diamètre qui tient dans w × h. Fenêtre large :
-                // l'ensemble est centré dans la colonne ; fenêtre étroite :
-                // le grand anneau est centré dans la fenêtre.
+                // Plus grand diamètre qui tient dans w × h.
                 // (Recherche par dichotomie : l'ensemble grandit avec le
                 // diamètre, et ainsi il touche exactement le bord limitant.)
                 function fitSize(w, h) {
-                    const fits = (sz) => {
-                        const g = geom(sz)
-                        return g.bottom <= h + 0.5
-                            && (win.wide ? spanOf(sz, g) <= w + 0.5 : g.dx + g.r <= w / 2 + 0.5)
-                    }
+                    const fits = (sz) => geom(sz).bottom <= h + 0.5
                     let lo = 0, hi = Math.max(0, Math.min(w, h))
                     if (fits(hi)) return hi
                     for (let i = 0; i < 30; i++) {
@@ -864,8 +865,7 @@ ApplicationWindow {
 
                 readonly property real size: fitSize(width, height)
                 readonly property var g: geom(size)
-                readonly property real small: g.r * 2
-                readonly property real cx: win.wide ? (width - spanOf(size, g)) / 2 + size / 2 : width / 2
+                readonly property real cx: width / 2
                 readonly property real cy: size / 2
                 readonly property real buttonsTop: g.top
                 readonly property real stroke: Math.max(10, size * 0.07)
@@ -885,18 +885,31 @@ ApplicationWindow {
                     // serait ajouté, gris (plus foncé que la piste) s'il
                     // serait retiré.
                     readonly property bool preview: seekArea.enabled && seekArea.onRing && !seekArea.pressed
+                    // Départ de la couronne : début de l'étape en cours sur
+                    // l'anneau fin (fraction de tour depuis 12 h, sens horaire).
+                    // Il glisse en douceur d'une étape à l'autre.
+                    property real off: 0
+                    property real offTarget: 0   // cible cumulée : on tourne toujours dans le même sens
+                    Behavior on off { NumberAnimation { duration: 350; easing.type: Easing.InOutCubic } }
+                    // Même écart que sur l'anneau fin entre la fin et le début de l'étape
+                    readonly property real span: 360 - stepRing.gap
+                    // Bouts arrondis : le rond dépasse de la moitié de l'épaisseur,
+                    // donc l'arc est raccourci de cet angle à chaque bout pour que
+                    // l'étendue visible reste celle de l'étape.
+                    readonly property real cap: (dial.stroke / 2) / dial.radius * 180 / Math.PI
                     readonly property real lo: preview ? Math.min(win.fraction, seekArea.hoverF) : win.fraction
                     readonly property real hi: preview ? Math.max(win.fraction, seekArea.hoverF) : win.fraction
 
                     ShapePath {
-                        strokeColor: theme.track
+                        strokeColor: Qt.alpha(win.phaseColor, 0.22)   // temps restant : teinte pâle de la phase, comme l'anneau fin
                         strokeWidth: dial.stroke
                         fillColor: "transparent"
                         capStyle: ShapePath.RoundCap
                         PathAngleArc {
                             centerX: dial.size / 2; centerY: dial.size / 2
                             radiusX: dial.radius; radiusY: dial.radius
-                            startAngle: 0; sweepAngle: 360
+                            startAngle: -90 + 360 * mainRing.off + mainRing.cap
+                            sweepAngle: mainRing.span - 2 * mainRing.cap
                         }
                     }
                     ShapePath {
@@ -905,24 +918,187 @@ ApplicationWindow {
                                    : win.mix(theme.track, theme.muted, 0.22)
                         strokeWidth: dial.stroke
                         fillColor: "transparent"
-                        capStyle: ShapePath.RoundCap
+                        capStyle: ShapePath.FlatCap
                         PathAngleArc {
                             centerX: dial.size / 2; centerY: dial.size / 2
                             radiusX: dial.radius; radiusY: dial.radius
-                            startAngle: -90 + 360 * mainRing.lo
-                            sweepAngle: 360 * (mainRing.hi - mainRing.lo)
+                            // bouts plats : on reste dans la piste arrondie
+                            readonly property real p0: Math.max(mainRing.cap, Math.min(mainRing.span - mainRing.cap, mainRing.span * mainRing.lo))
+                            readonly property real p1: Math.max(mainRing.cap, Math.min(mainRing.span - mainRing.cap, mainRing.span * mainRing.hi))
+                            startAngle: -90 + 360 * mainRing.off + p0
+                            sweepAngle: p1 - p0
                         }
                     }
-                    ShapePath {
-                        strokeColor: win.phaseColor
-                        strokeWidth: dial.stroke
-                        fillColor: "transparent"
-                        capStyle: ShapePath.RoundCap
-                        PathAngleArc {
-                            centerX: dial.size / 2; centerY: dial.size / 2
-                            radiusX: dial.radius; radiusY: dial.radius
-                            startAngle: -90
-                            sweepAngle: 360 * mainRing.lo
+                }
+
+                // Remplissage de la couronne : bord avant droit, rogné par les
+                // bouts arrondis de la piste (masque), comme les pastilles de la barre.
+                Item {
+                    x: mainRing.x; y: mainRing.y
+                    width: dial.size; height: dial.size
+                    layer.enabled: true
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: mainFillMask
+                    }
+                    Shape {
+                        anchors.fill: parent
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: win.phaseColor
+                            strokeWidth: dial.stroke
+                            fillColor: "transparent"
+                            capStyle: ShapePath.FlatCap
+                            PathAngleArc {
+                                centerX: dial.size / 2; centerY: dial.size / 2
+                                radiusX: dial.radius; radiusY: dial.radius
+                                startAngle: -90 + 360 * mainRing.off
+                                sweepAngle: mainRing.span * mainRing.lo   // l'arc se remplit dans le sens horaire
+                            }
+                        }
+                    }
+                }
+                Item {
+                    id: mainFillMask
+                    x: mainRing.x; y: mainRing.y
+                    width: dial.size; height: dial.size
+                    visible: false
+                    layer.enabled: true
+                    Shape {
+                        anchors.fill: parent
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeColor: "black"
+                            strokeWidth: dial.stroke
+                            fillColor: "transparent"
+                            capStyle: ShapePath.RoundCap
+                            PathAngleArc {
+                                centerX: dial.size / 2; centerY: dial.size / 2
+                                radiusX: dial.radius; radiusY: dial.radius
+                                startAngle: -90 + 360 * mainRing.off + mainRing.cap
+                                sweepAngle: mainRing.span - 2 * mainRing.cap
+                            }
+                        }
+                    }
+                }
+
+                // Anneau fin à l'intérieur de la couronne : les étapes de la
+                // répétition en cours, une couleur par phase, longueur
+                // proportionnelle à la durée. Passées pleines, en cours
+                // remplie par la progression, à venir pâles. Caché s'il n'y a qu'une étape.
+                Item {
+                    id: stepRing
+                    x: mainRing.x; y: mainRing.y
+                    width: dial.size; height: dial.size
+                    readonly property real w: Math.max(4, dial.stroke * 0.3)
+                    readonly property real r: dial.radius - dial.stroke / 2 - w / 2 - 3   // 3 px d'écart avec la couronne
+                    readonly property var segs: {
+                        win.editsVersion
+                        let b = win.block, r = win.round
+                        if (win.phase === "done") return []
+                        if (win.phase === "idle") { b = win.nextPlayable(0); r = 1 }
+                        if (b < 0 || b >= blockModel.count) return []
+                        const idx = win.sequenceFor(b, r)
+                        if (idx.length < 2) return []
+                        let total = 0
+                        for (const i of idx) total += win.stepAt(b, i).seconds
+                        const gap = stepRing.gap
+                        let a = -90   // l'espace est en fin d'étape : le début reste aligné sur la couronne
+                        const out = []
+                        for (let k = 0; k < idx.length; k++) {
+                            const st = win.stepAt(b, idx[k])
+                            const sw = 360 * st.seconds / total
+                            out.push({ type: st.type, start: a, sweep: Math.max(1, sw - gap), pos: k })
+                            a += sw
+                        }
+                        return out
+                    }
+                    visible: segs.length > 0
+                    readonly property real gap: 2    // degrés entre deux étapes
+                    // Bouts arrondis : arcs raccourcis de l'angle du rond (voir mainRing)
+                    readonly property real cap: (w / 2) / r * 180 / Math.PI
+                    // Début de l'étape en cours, en fraction de tour depuis 12 h
+                    readonly property real curStart: {
+                        for (const g of segs)
+                            if (g.pos === win.seqPos) return (g.start + 90) / 360
+                        return 0
+                    }
+                    onCurStartChanged: {
+                        const m = (((curStart - mainRing.offTarget) % 1) + 1) % 1
+                        if (m > 0) { mainRing.offTarget += m; mainRing.off = mainRing.offTarget }
+                    }
+                    Repeater {
+                        model: stepRing.segs
+                        delegate: Shape {
+                            required property var modelData
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+                            // Passée : pleine (temps écoulé, aussi quand l'étape
+                            // est sautée) ; en cours : fond pâle que la
+                            // progression remplit ; à venir : pâle.
+                            readonly property bool past: win.phase === "run" && modelData.pos < win.seqPos
+                            readonly property bool current: modelData.pos === win.seqPos
+                            ShapePath {
+                                strokeColor: Qt.alpha(win.colorOf(modelData.type), past ? 1 : 0.22)
+                                strokeWidth: stepRing.w
+                                fillColor: "transparent"
+                                capStyle: ShapePath.RoundCap
+                                PathAngleArc {
+                                    centerX: dial.size / 2; centerY: dial.size / 2
+                                    radiusX: stepRing.r; radiusY: stepRing.r
+                                    startAngle: modelData.start + stepRing.cap
+                                    sweepAngle: Math.max(0.1, modelData.sweep - 2 * stepRing.cap)
+                                }
+                            }
+                            // Remplissage : bord avant droit, rogné par les bouts
+                            // arrondis de l'étape (masque, voir la couronne)
+                            Item {
+                                anchors.fill: parent
+                                visible: current && win.fraction > 0
+                                layer.enabled: visible
+                                layer.effect: MultiEffect {
+                                    maskEnabled: true
+                                    maskSource: stepMask
+                                }
+                                Shape {
+                                    anchors.fill: parent
+                                    preferredRendererType: Shape.CurveRenderer
+                                    ShapePath {
+                                        strokeColor: win.colorOf(modelData.type)
+                                        strokeWidth: stepRing.w
+                                        fillColor: "transparent"
+                                        capStyle: ShapePath.FlatCap
+                                        PathAngleArc {
+                                            centerX: dial.size / 2; centerY: dial.size / 2
+                                            radiusX: stepRing.r; radiusY: stepRing.r
+                                            startAngle: modelData.start
+                                            sweepAngle: modelData.sweep * win.fraction
+                                        }
+                                    }
+                                }
+                            }
+                            Item {
+                                id: stepMask
+                                anchors.fill: parent
+                                visible: false
+                                layer.enabled: current
+                                Shape {
+                                    anchors.fill: parent
+                                    preferredRendererType: Shape.CurveRenderer
+                                    ShapePath {
+                                        strokeColor: "black"
+                                        strokeWidth: stepRing.w
+                                        fillColor: "transparent"
+                                        capStyle: ShapePath.RoundCap
+                                        PathAngleArc {
+                                            centerX: dial.size / 2; centerY: dial.size / 2
+                                            radiusX: stepRing.r; radiusY: stepRing.r
+                                            startAngle: modelData.start + stepRing.cap
+                                            sweepAngle: Math.max(0.1, modelData.sweep - 2 * stepRing.cap)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -983,7 +1159,10 @@ ApplicationWindow {
                     function polar(mx, my) {
                         const dx = mx - width / 2, dy = my - height / 2
                         let a = Math.atan2(dx, -dy) / (2 * Math.PI)   // 0 en haut, sens horaire
-                        if (a < 0) a += 1
+                        a -= mainRing.off   // 0 au début de l'étape en cours
+                        a -= Math.floor(a)
+                        a = Math.min(1, a * 360 / mainRing.span)   // l'écart de fin compte pour 100 %
+                        // f : avancement (0 au départ de la couronne, il monte dans le sens horaire)
                         return { d: Math.sqrt(dx * dx + dy * dy), f: a }
                     }
                     function hit(mx, my) {
@@ -1016,11 +1195,11 @@ ApplicationWindow {
                     onExited: onRing = false
                 }
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
-                // sur le petit anneau
+                // sur la barre
                 Row {
-                    // Fenêtre large : alignés sur le petit anneau ; étroite : sur
-                    // le bord droit (sinon ils chevauchent le grand anneau)
-                    x: win.wide ? totalRing.x + totalRing.width - width : dial.width - width
+                    // Fenêtre large : alignés sur la barre ; étroite : sur le
+                    // bord droit (sinon ils chevauchent le grand anneau)
+                    x: win.wide ? totalBar.x + totalBar.width - width : dial.width - width
                     // Fenêtre large : sur la ligne du titre de la séance
                     y: win.wide ? sessionHeader.y + (36 - height) / 2 - dial.Layout.topMargin : 0
                     spacing: 6
@@ -1147,90 +1326,113 @@ ApplicationWindow {
                     }
                 }
 
-                // Séance : temps restant sur temps total
+                // Séance : une pastille par répétition, bout à bout d'un bloc
+                // au suivant, de largeur proportionnelle à sa durée ; le temps
+                // restant est au bout. Pastilles passées pleines, la courante
+                // se remplit, les suivantes restent vides.
                 Item {
-                    id: totalRing
-                    x: dial.cx + dial.g.dx - dial.small / 2
-                    y: dial.g.sy - dial.small / 2
-                    width: dial.small
-                    height: dial.small
+                    id: totalBar
+                    readonly property real barW: dial.size   // comme le grand anneau
+                    x: dial.cx - barW / 2
+                    y: dial.g.barTop
+                    width: barW
+                    height: 22 * dial.g.b
 
-                    readonly property real stroke: Math.max(3, width * 0.045)
-                    readonly property real radius: (width - stroke) / 2
-                    // Comme le grand anneau : l'arc montre ce qui reste
                     readonly property real remainingMs: Math.max(0, win.totalMs - win.elapsedMs)
-                    readonly property real fraction: win.totalMs > 0 ? Math.min(1, remainingMs / win.totalMs) : 0
-
-                    Shape {
-                        anchors.fill: parent
-                        preferredRendererType: Shape.CurveRenderer
-                        ShapePath {
-                            strokeColor: theme.track
-                            strokeWidth: totalRing.stroke
-                            fillColor: "transparent"
-                            PathAngleArc {
-                                centerX: totalRing.width / 2; centerY: totalRing.height / 2
-                                radiusX: totalRing.radius; radiusY: totalRing.radius
-                                startAngle: 0; sweepAngle: 360
+                    readonly property real pillGap: 4 * dial.g.b
+                    readonly property real pillH: 12 * dial.g.b
+                    // Durée de chaque répétition jouée, dans l'ordre (et son
+                    // début, en ms depuis le départ).
+                    readonly property var pills: {
+                        win.editsVersion
+                        const list = []
+                        let at = 0
+                        for (let b = 0; b < blockModel.count; b++) {
+                            if (!win.blockPlayable(b))
+                                continue
+                            for (let r = 1; r <= win.blockRounds(b); r++) {
+                                let ms = 0
+                                for (const i of win.sequenceFor(b, r))
+                                    ms += win.stepAt(b, i).seconds * 1000
+                                if (ms <= 0)
+                                    continue
+                                list.push({ start: at, ms: ms })
+                                at += ms
                             }
                         }
-                        ShapePath {
-                            strokeColor: theme.muted   // discret : ne concurrence pas le grand anneau
-                            strokeWidth: totalRing.stroke
-                            fillColor: "transparent"
-                            capStyle: ShapePath.RoundCap
-                            PathAngleArc {
-                                centerX: totalRing.width / 2; centerY: totalRing.height / 2
-                                radiusX: totalRing.radius; radiusY: totalRing.radius
-                                startAngle: -90
-                                sweepAngle: 360 * totalRing.fraction
+                        return list
+                    }
+                    // Place pour les pastilles : la barre moins le temps (de
+                    // largeur fixe, celle du temps total) et les écarts.
+                    readonly property real pillsW: Math.max(0, width - timeLabel.width - 10 * dial.g.b
+                                                            - Math.max(0, pills.length - 1) * pillGap)
+
+                    Row {
+                        id: pillRow
+                        spacing: totalBar.pillGap
+                        anchors.verticalCenter: parent.verticalCenter
+                        Repeater {
+                            model: totalBar.pills
+                            Rectangle {
+                                required property var modelData
+                                width: Math.max(2, totalBar.pillsW * modelData.ms / win.totalMs)
+                                height: totalBar.pillH
+                                radius: height / 2
+                                // (un peu plus marqué que la piste des anneaux : sur
+                                // un fond d'image, les pastilles à venir se voient)
+                                color: win.mix(theme.track, theme.muted, 0.3)
+                                readonly property real done: Math.max(0, Math.min(1, (win.elapsedMs - modelData.start) / modelData.ms))
+                                // Remplissage : bord droit droit, rogné aux
+                                // bouts arrondis de la pastille (masque)
+                                Item {
+                                    anchors.fill: parent
+                                    visible: parent.done > 0
+                                    layer.enabled: true
+                                    layer.effect: MultiEffect {
+                                        maskEnabled: true
+                                        maskSource: pillMask
+                                    }
+                                    Rectangle {
+                                        height: parent.height
+                                        width: parent.width * parent.parent.done
+                                        color: theme.muted   // discret : ne concurrence pas le grand anneau
+                                    }
+                                }
+                                Item {
+                                    id: pillMask
+                                    anchors.fill: parent
+                                    visible: false
+                                    layer.enabled: true
+                                    Rectangle { anchors.fill: parent; radius: height / 2 }
+                                }
                             }
                         }
                     }
 
-                    ColumnLayout {
-                        anchors.centerIn: parent
-                        spacing: 0
-                        // Temps restant, puis la répétition (et le bloc s'il y
-                        // en a plusieurs).
-                        Label {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: win.fmt(totalRing.remainingMs)
-                            color: theme.text
-                            // Estompé en pause, comme le grand chiffre
-                            opacity: !win.running && win.phase === "run" ? 0.5 : 1
-                            Behavior on opacity { NumberAnimation { duration: 150 } }
-                            font.pixelSize: Math.max(12, totalRing.width * 0.2)
-                            font.features: { "tnum": 1 }
-                        }
-                        Label {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.maximumWidth: totalRing.width * 0.8
-                            elide: Text.ElideRight
-                            horizontalAlignment: Text.AlignHCenter
-                            // Petit anneau étroit : forme courte « Rép. 1/4 »
-                            text: totalRing.width < 110 ? win.cycleText(true) : win.cycleText()
-                            color: theme.text
-                            // (forme courte : plus grande, elle tient quand même)
-                            font.pixelSize: Math.max(10, totalRing.width * (totalRing.width < 110 ? 0.11 : 0.1))
-                        }
-                        Label {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.maximumWidth: totalRing.width * 0.7
-                            elide: Text.ElideRight
-                            // Plusieurs blocs : « Bloc 1 sur 2 » (le nom est dans
-                            // la liste, trop long ici)
-                            visible: win.multiBlock && text !== ""
-                            text: { const b = win.phase === "idle" ? win.nextPlayable(0) : win.block
-                                    return b < 0 ? "" : totalRing.width < 110 ? "Bloc " + (b + 1) + "/" + blockModel.count
-                                                                              : "Bloc " + (b + 1) + " sur " + blockModel.count }
-                            color: theme.text
-                            font.pixelSize: Math.max(9, totalRing.width * (totalRing.width < 110 ? 0.1 : 0.08))   // moins regardé : plus petit
+                    Label {
+                        id: timeLabel
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        // Largeur du temps total : les pastilles ne bougent pas
+                        // quand les chiffres changent.
+                        width: timeMetrics.advanceWidth
+                        horizontalAlignment: Text.AlignRight
+                        text: win.fmt(totalBar.remainingMs)
+                        color: theme.text
+                        // Estompé en pause, comme le grand chiffre
+                        opacity: !win.running && win.phase === "run" ? 0.5 : 1
+                        Behavior on opacity { NumberAnimation { duration: 150 } }
+                        font.pixelSize: Math.max(12, 16 * dial.g.b)
+                        font.features: { "tnum": 1 }
+                        TextMetrics {
+                            id: timeMetrics
+                            font: timeLabel.font
+                            text: win.fmt(win.totalMs)
                         }
                     }
 
                     ToolTip.visible: totalHover.hovered
-                    ToolTip.text: "Temps restant de la séance ; répétition du bloc"
+                    ToolTip.text: "Temps restant de la séance ; une pastille par répétition"
                     ToolTip.delay: 600
                     HoverHandler { id: totalHover }
                 }
@@ -1494,6 +1696,7 @@ ApplicationWindow {
                             required property int index
                             required property string name
                             required property int rounds
+                            required property int prep
                             required property var steps
                             Layout.fillWidth: true
                             spacing: 0
@@ -1505,7 +1708,11 @@ ApplicationWindow {
                                 // Nom long : sur deux lignes (voir blockName)
                                 implicitHeight: Math.max(36, blockName.implicitHeight + 14)
                                 radius: 6
-                                color: headMouse.containsMouse ? theme.hover : "transparent"
+                                // Préparation en cours : l'en-tête prend sa couleur
+                                color: win.phase === "run" && win.block === blockItem.index
+                                       && win.seq[win.seqPos] === -1
+                                       ? Qt.alpha(win.colorOf("prep"), 0.12)
+                                       : headMouse.containsMouse ? theme.hover : "transparent"
                                 MouseArea {
                                     id: headMouse
                                     anchors.fill: parent
@@ -1529,6 +1736,20 @@ ApplicationWindow {
                                         font.letterSpacing: 1
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
+                                    }
+                                    // Préparation du bloc (une fois, avant la 1re répétition)
+                                    Rectangle {
+                                        visible: blockItem.prep > 0
+                                        width: 8; height: 8; radius: 4
+                                        color: win.colorOf("prep")
+                                    }
+                                    Label {
+                                        visible: blockItem.prep > 0
+                                        text: win.fmt(blockItem.prep * 1000)
+                                        color: theme.muted
+                                        font.pixelSize: 13
+                                        font.features: { "tnum": 1 }
+                                        Layout.rightMargin: 6
                                     }
                                     Label {
                                         text: "× " + blockItem.rounds
@@ -1959,25 +2180,29 @@ ApplicationWindow {
             editIndex = b
             nameField.text = blk.name
             roundsSpin.value = blk.rounds
+            prepSpin.value = blk.prep
             open()
         }
         function openNew() {
             editIndex = -1
             nameField.text = ""
             roundsSpin.value = 1
+            prepSpin.value = 0
             open()
         }
         function save() {
             roundsSpin.commit()
+            prepSpin.commit()
             const name = nameField.text.trim()
             if (editIndex < 0) {
                 blockModel.append({
-                    name: name, rounds: roundsSpin.value,
+                    name: name, rounds: roundsSpin.value, prep: prepSpin.value,
                     steps: [{ label: "", type: "work", seconds: 30 }]
                 })
             } else {
                 blockModel.setProperty(editIndex, "name", name)
                 blockModel.setProperty(editIndex, "rounds", roundsSpin.value)
+                blockModel.setProperty(editIndex, "prep", prepSpin.value)
             }
             win.edited()
             close()
@@ -2027,6 +2252,31 @@ ApplicationWindow {
                     }
                     Keys.onReturnPressed: blockEditor.save()
                     Keys.onEnterPressed: blockEditor.save()
+                }
+            }
+
+            FieldLabel { text: "Préparation initiale (secondes, 0 : aucune)" }
+            RowLayout {
+                spacing: 10
+                SpinBox {
+                    id: prepSpin
+                    from: 0
+                    to: 999
+                    editable: true
+                    implicitWidth: 150
+                    font.pixelSize: 15
+                    validator: RegularExpressionValidator { regularExpression: /^\d{1,3}$/ }
+                    function commit() {
+                        if (contentItem && contentItem.text !== undefined)
+                            value = Math.max(0, valueFromText(contentItem.text, locale))
+                    }
+                    Keys.onReturnPressed: blockEditor.save()
+                    Keys.onEnterPressed: blockEditor.save()
+                }
+                Label {
+                    text: "jouée une fois, avant la 1re répétition"
+                    color: theme.muted
+                    font.pixelSize: 13
                 }
             }
 

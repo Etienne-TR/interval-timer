@@ -5,7 +5,8 @@ temps de récupération, avec un anneau de progression et un signal sonore au
 début de chaque phase.
 
 - Une séance est une suite de blocs, chacun avec son nom, son nombre de
-  répétitions (1 à 99) et sa liste d'étapes. Un clic sur l'en-tête d'un
+  répétitions (1 à 99), sa préparation initiale (en secondes, jouée une seule
+  fois avant la première répétition ; 0 : aucune) et sa liste d'étapes. Un clic sur l'en-tête d'un
   bloc ou sur une étape (simple ou double clic) ouvre son édition ; « Ajouter une
   étape » et « Ajouter un bloc » en créent ; une étape se déplace dans son
   bloc en glissant sa ligne.
@@ -23,10 +24,11 @@ début de chaque phase.
 - Fenêtre large (≥ 760 px) : minuteur à gauche, blocs à droite ; fenêtre
   étroite : l'un au-dessus de l'autre.
 - Grand anneau : l'étape en cours, son temps restant et l'étape suivante
-  (son nom seul, en gris et plus petit). Petit anneau à côté : temps
-  restant de la séance (sa durée totale est à côté de son nom), répétition
-  en cours du bloc (« Rép. 2 sur 4 ») et, s'il y a plusieurs blocs, le
-  bloc en cours (« Bloc 1 sur 2 »).
+  (son nom seul, en gris et plus petit). Sous les boutons, la séance en une
+  barre : une pastille par répétition, bout à bout d'un bloc au suivant,
+  de largeur proportionnelle à sa durée (pleine une fois jouée, elle se
+  remplit pendant la répétition en cours), et le temps restant de la séance
+  au bout.
 - Interface aux couleurs du thème du système (palette Qt, par exemple celle
   de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
   pour les boutons principaux. Les couleurs des types d'étape, elles, ne
