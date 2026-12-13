@@ -420,15 +420,14 @@ ApplicationWindow {
             else if (curType === "rest") restSound.play()
         }
 
-        // Annonce : le nom du bloc à son début (s'il y en a plusieurs), la
-        // répétition au début de sa première étape hors préparation, puis
-        // l'étape elle-même.
+        // Annonce : la répétition au début de sa première étape hors
+        // préparation, puis l'étape elle-même (jamais le nom du bloc).
         const texts = []
-        if (multiBlock && round === 1 && pos === 0 && blockModel.get(block).name !== "")
-            texts.push(blockModel.get(block).name + ".")
         const firstMain = seq.findIndex(i => stepAt(block, i).type !== "prep")
         if (pos === firstMain && blockRounds(block) !== 1)
             texts.push(roundText(block, round))
+        if (s.seconds > 0)
+            texts.push(durationText(s.seconds))
         texts.push(stepText(s))
         announce(texts)
     }
@@ -582,6 +581,10 @@ ApplicationWindow {
     readonly property bool voiceAvailable: typeof voice !== "undefined" && voice.available
 
     function stepText(s) { return labelOf(s) + "." }
+    // Durée annoncée avant le nom de l'étape : « 30 secondes. », « 1 minute 30. »
+    function durationText(n) {
+        return (n > 60 ? minutesText(n) : n + (n > 1 ? " secondes" : " seconde")) + "."
+    }
     // Décompte des dix dernières secondes d'une étape
     readonly property var countWords: ["un", "deux", "trois", "quatre", "cinq",
                                        "six", "sept", "huit", "neuf", "dix"]
@@ -613,15 +616,15 @@ ApplicationWindow {
             const texts = []
             for (let b = 0; b < blockModel.count; b++) {
                 const blk = blockModel.get(b)
-                if (win.multiBlock && blk.name !== "")
-                    texts.push(blk.name + ".")
                 if (blk.prep > 0) {
                     const ps = win.stepAt(b, -1)
-                    texts.push(win.stepText(ps), win.soonText(win.labelOf(ps)))
+                    texts.push(win.stepText(ps), win.soonText(win.labelOf(ps)),
+                               win.durationText(blk.prep))
                 }
                 for (let i = 0; i < blk.steps.count; i++)
                     if (blk.steps.get(i).seconds > 0) {
-                        texts.push(win.stepText(blk.steps.get(i)))
+                        texts.push(win.stepText(blk.steps.get(i)),
+                                   win.durationText(blk.steps.get(i).seconds))
                         texts.push(win.soonText(win.labelOf(blk.steps.get(i))))
                     }
                 if (blk.rounds !== 1) {
