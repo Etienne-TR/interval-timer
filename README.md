@@ -11,7 +11,7 @@ début de chaque phase.
   pour les glisser) ; « Ajouter une
   étape » et « Ajouter des blocs » en créent ; une étape se déplace dans son
   bloc en glissant sa ligne, un bloc dans la séance en glissant son en-tête.
-- Étape : libellé, type (préparation, travail, transition, récupération),
+- Étape : libellé, type (préparation, travail, récupération),
   durée. La couleur (pastille devant le libellé) et le son dépendent du type. Une étape de préparation de la
   liste est jouée à chaque répétition (à la différence de la préparation
   initiale du bloc). Une étape à 0:00 est sautée.
@@ -36,12 +36,12 @@ début de chaque phase.
 - Interface aux couleurs du thème du système (palette Qt, par exemple celle
   de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
   pour les boutons principaux. Les couleurs des types d'étape, elles, ne
-  suivent pas le thème : fixes par défaut, réglables dans les paramètres.
+  suivent pas le thème : fixes par défaut, réglables dans « Couleurs ».
 - Volume (bips et voix) : au survol du haut-parleur, un curseur vertical ;
   la molette sur le picto règle aussi. Un clic sur le picto coupe les bips.
-- Pictos en haut à droite du minuteur : bips, annonce vocale, paramètres
-  (engrenage : couleur de chaque type, au choix parmi douze pastilles ou
-  libre avec « Autre… », et retour aux couleurs par défaut).
+- Pictos en haut à droite du minuteur : bips, annonce vocale, couleurs
+  (engrenage : une palette au choix parmi trois (vive, douce, profonde), puis la couleur de chaque
+  type parmi les siennes, une couleur déjà prise étant échangée).
 - Annonce vocale hors ligne (Piper, voix française « siwis ») : la
   répétition, puis le libellé de chaque étape ; toutes les 10 s, le temps
   restant de l'étape (« 1 minute 30 », puis dans la dernière minute

@@ -3,7 +3,6 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Effects
-import QtQuick.Dialogs
 import QtMultimedia
 import QtCore
 
@@ -22,7 +21,7 @@ ApplicationWindow {
     // ~/.config/kdeglobals, lu par Qt via le thème « kde », mis à jour en
     // direct), neutres tirées du fond et du texte, accent pour les boutons
     // principaux. Types d'étape : couleurs fixes, indépendantes du thème,
-    // réglables dans les paramètres (par défaut, une variante plus foncée
+    // réglables dans « Couleurs » (par défaut, une variante plus foncée
     // sur fond clair pour rester lisible).
     SystemPalette { id: sys; colorGroup: SystemPalette.Active }
     function mix(a, b, t) {
@@ -49,10 +48,12 @@ ApplicationWindow {
         function typeColor(custom, fallbackDark, fallbackLight) {
             return custom !== "" ? custom : dark ? fallbackDark : fallbackLight
         }
-        readonly property color work: typeColor(settings.colorWork, "#4ade80", "#16a34a")
-        readonly property color trans: typeColor(settings.colorTrans, "#c084fc", "#9333ea")
-        readonly property color rest: typeColor(settings.colorRest, "#60a5fa", "#2563eb")
-        readonly property color prep: typeColor(settings.colorPrep, "#fbbf24", "#d97706")
+        readonly property var defaults: ({
+            prep: typeColor("", "#fbbf24", "#d97706"), work: typeColor("", "#4ade80", "#16a34a"),
+            rest: typeColor("", "#60a5fa", "#2563eb") })
+        readonly property color work: settings.colorWork || defaults.work
+        readonly property color rest: settings.colorRest || defaults.rest
+        readonly property color prep: settings.colorPrep || defaults.prep
         // Picto ou texte posé sur une couleur : foncé sur couleur claire
         function onColor(c) {
             const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
@@ -84,13 +85,12 @@ ApplicationWindow {
     readonly property var types: [
         { key: "prep", name: "Préparation" },
         { key: "work", name: "Travail" },
-        { key: "trans", name: "Transition" },
         { key: "rest", name: "Récupération" }
     ]
     readonly property var typeKeys: types.map(t => t.key)
     function typeName(k) { return (types.find(t => t.key === k) || types[1]).name }
     function colorOf(k) {
-        return ({ prep: theme.prep, work: theme.work, trans: theme.trans, rest: theme.rest })[k] ?? theme.work
+        return ({ prep: theme.prep, work: theme.work, rest: theme.rest })[k] ?? theme.work
     }
     function labelOf(s) { return s.label !== "" ? s.label : typeName(s.type) }
 
@@ -107,8 +107,8 @@ ApplicationWindow {
         // Couleurs de type choisies ("" : couleur par défaut)
         property string colorPrep: ""
         property string colorWork: ""
-        property string colorTrans: ""
         property string colorRest: ""
+        property string palette: ""    // nom de la palette choisie
     }
 
     // Séance = suite de blocs { name, rounds (1 à 99), prep, steps }, chaque
@@ -141,10 +141,10 @@ ApplicationWindow {
             const rest = n("restSeconds", 90)
             steps = []
             steps.push({ label: work2 > 0 ? "Travail 1" : "Travail", type: "work", seconds: work })
-            if (trans > 0) steps.push({ label: "Transition", type: "trans", seconds: trans })
+            if (trans > 0) steps.push({ label: "Transition", type: "prep", seconds: trans })
             if (work2 > 0) {
                 steps.push({ label: "Travail 2", type: "work", seconds: work2 })
-                if (trans > 0) steps.push({ label: "Transition", type: "trans", seconds: trans })
+                if (trans > 0) steps.push({ label: "Transition", type: "prep", seconds: trans })
             }
             steps.push({ label: "Récupération", type: "rest", seconds: rest })
         }
@@ -155,7 +155,8 @@ ApplicationWindow {
     function cleanStep(s) {
         return {
             label: String(s.label ?? ""),
-            type: typeKeys.includes(s.type) ? s.type : "work",
+            // L'ancien type « transition » est devenu une préparation
+            type: s.type === "trans" ? "prep" : typeKeys.includes(s.type) ? s.type : "work",
             seconds: Math.max(0, Number(s.seconds) || 0)
         }
     }
@@ -226,7 +227,7 @@ ApplicationWindow {
         let list = null
         try { list = JSON.parse(settings.savedBlocks) } catch (e) { }
         if (Array.isArray(list))
-            savedBlocks = list
+            savedBlocks = list.map(b => blockEntry(b.name, b.rounds, b.prep, b.steps))
         else
             storeSavedBlocks(blocksFromSessions())
     }
@@ -471,7 +472,6 @@ ApplicationWindow {
         const s = stepAt(block, seq[pos])
         if (settings.sounds) {
             if (curType === "work") workSound.play()
-            else if (curType === "trans") transSound.play()
             else if (curType === "rest") restSound.play()
         }
 
@@ -686,7 +686,6 @@ ApplicationWindow {
     }
 
     SoundEffect { id: workSound; source: soundDir + "/work.wav"; volume: win.gain }
-    SoundEffect { id: transSound; source: soundDir + "/trans.wav"; volume: win.gain }
     SoundEffect { id: restSound; source: soundDir + "/rest.wav"; volume: win.gain }
     SoundEffect { id: doneSound; source: soundDir + "/done.wav"; volume: win.gain }
 
@@ -1726,7 +1725,7 @@ ApplicationWindow {
                     }
 
                     IconToggle {
-                        tip: "Paramètres"
+                        tip: "Couleurs"
                         onFlipped: settingsDialog.open()
                         // Engrenage : anneau et huit dents
                         Shape {
@@ -3321,16 +3320,62 @@ ApplicationWindow {
         }
     }
 
-    // ---- Paramètres : couleurs des types ---------------------------------
-    // Un clic sur une pastille l'applique tout de suite ; « Autre… » ouvre
-    // le sélecteur de couleur ; « Par défaut » revient à la couleur d'origine.
+    // ---- Couleurs des types ---------------------------------
+    // Une palette propose des couleurs qui vont bien ensemble ; on choisit
+    // laquelle va à chaque type (une couleur déjà prise est échangée).
     readonly property var colorSettings: ({ prep: "colorPrep", work: "colorWork",
-                                            trans: "colorTrans", rest: "colorRest" })
-    readonly property var swatches: ["#ef4444", "#f97316", "#f59e0b", "#eab308",
-                                     "#84cc16", "#22c55e", "#14b8a6", "#06b6d4",
-                                     "#3b82f6", "#6366f1", "#a855f7", "#ec4899"]
-    function setTypeColor(k, c) { settings[colorSettings[k]] = c }
+                                            rest: "colorRest" })
+    // Toutes dans le même ordre de teintes : rouge, jaune, vert, turquoise,
+    // bleu, violet. "start" : la place que chaque type prend d'emblée.
+    readonly property var palettes: [
+        { name: "Vive", start: [1, 0, 4],
+          colors: ["#ef4444", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#a855f7"] },
+        { name: "Douce", start: [1, 0, 4],
+          colors: ["#fca5a5", "#fcd34d", "#86efac", "#5eead4", "#93c5fd", "#c4b5fd"] },
+        { name: "Profonde", start: [1, 0, 4],
+          colors: ["#b91c1c", "#a16207", "#15803d", "#0f766e", "#1d4ed8", "#7e22ce"] }
+    ]
+    // Celle choisie ; sinon celle qui contient les couleurs en cours
+    readonly property var currentPalette: palettes.find(p => p.name === settings.palette)
+        || palettes.find(p => types.every(t => p.colors.indexOf(usedColor(t.key)) >= 0))
+        || palettes[0]
+
     function customColor(k) { return settings[colorSettings[k]] }
+    function usedColor(k) { return (customColor(k) || theme.defaults[k]).toLowerCase() }
+    function setTypeColor(k, c) { settings[colorSettings[k]] = c }
+    function assignColor(k, c) {
+        const previous = usedColor(k)
+        const other = types.find(t => t.key !== k && usedColor(t.key) === c)
+        setTypeColor(k, c)
+        if (other)
+            setTypeColor(other.key, previous)
+    }
+    // Change de palette en gardant l'association (mêmes places dans la
+    // nouvelle), si les quatre couleurs en cours viennent de l'actuelle.
+    function choosePalette(next) {
+        const places = types.map(t => currentPalette.colors.indexOf(usedColor(t.key)))
+        const keep = places.every((n, i) => n >= 0 && places.indexOf(n) === i)
+        const colors = types.map((t, i) => next.colors[keep ? places[i] : next.start[i]])
+        types.forEach((t, i) => setTypeColor(t.key, colors[i]))
+        settings.palette = next.name
+    }
+
+    // Pastille à cliquer, entourée si c'est la couleur en cours
+    component Swatch: Rectangle {
+        id: sw
+        property bool selected: false
+        signal clicked()
+        width: 24; height: 24; radius: 12
+        border.width: selected ? 2.5 : swMouse.containsMouse ? 1.5 : 0
+        border.color: theme.text
+        MouseArea {
+            id: swMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: sw.clicked()
+        }
+    }
 
     ModalPopup {
         id: settingsDialog
@@ -3340,75 +3385,86 @@ ApplicationWindow {
             spacing: 14
 
             Label {
-                text: "Paramètres"
+                text: "Couleurs"
                 color: theme.text
                 font.pixelSize: 17
                 font.weight: Font.DemiBold
             }
 
-            FieldLabel { text: "Couleurs des types d'étape" }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 3
+                columnSpacing: 8
+                rowSpacing: 8
+                uniformCellWidths: true
+                Repeater {
+                    model: win.palettes
+                    delegate: Rectangle {
+                        id: pal
+                        required property var modelData
+                        readonly property bool selected: win.currentPalette.name === modelData.name
+                        objectName: "palette_" + modelData.name
+                        Layout.fillWidth: true
+                        implicitHeight: 58
+                        radius: 8
+                        color: palMouse.containsMouse ? theme.track : theme.line
+                        border.width: selected ? 2 : 0
+                        border.color: theme.text
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: pal.modelData.name
+                                color: theme.text
+                                font.pixelSize: 14
+                            }
+                            Row {
+                                spacing: 4
+                                Repeater {
+                                    model: pal.modelData.colors
+                                    delegate: Rectangle {
+                                        required property string modelData
+                                        width: 14; height: 14; radius: 7
+                                        color: modelData
+                                    }
+                                }
+                            }
+                        }
+                        MouseArea {
+                            id: palMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.choosePalette(pal.modelData)
+                        }
+                    }
+                }
+            }
 
             Repeater {
                 model: win.types
-                delegate: ColumnLayout {
+                delegate: RowLayout {
                     id: typeRow
                     required property var modelData
                     readonly property string key: modelData.key
-                    readonly property string custom: win.customColor(key)
+                    readonly property string used: win.usedColor(key)
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 8
 
-                    RowLayout {
+                    Label {
                         Layout.fillWidth: true
-                        spacing: 8
-                        Rectangle { width: 12; height: 12; radius: 6; color: win.colorOf(typeRow.key) }
-                        Label {
-                            Layout.fillWidth: true
-                            text: typeRow.modelData.name
-                            color: theme.text
-                            font.pixelSize: 15
-                        }
-                        FlatButton {
-                            implicitHeight: 28
-                            text: "Autre…"
-                            tint: theme.muted
-                            onClicked: {
-                                colorPicker.typeKey = typeRow.key
-                                colorPicker.selectedColor = win.colorOf(typeRow.key)
-                                colorPicker.open()
-                            }
-                        }
-                        FlatButton {
-                            implicitHeight: 28
-                            text: "Par défaut"
-                            tint: theme.muted
-                            enabled: typeRow.custom !== ""
-                            onClicked: win.setTypeColor(typeRow.key, "")
-                        }
+                        text: typeRow.modelData.name
+                        color: theme.text
+                        font.pixelSize: 15
                     }
-
-                    Flow {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 20
-                        spacing: 6
-                        Repeater {
-                            model: win.swatches
-                            delegate: Rectangle {
-                                id: sw
-                                required property string modelData
-                                readonly property bool selected: typeRow.custom.toLowerCase() === modelData
-                                width: 24; height: 24; radius: 12
-                                color: modelData
-                                border.width: selected ? 2.5 : swMouse.containsMouse ? 1.5 : 0
-                                border.color: theme.text
-                                MouseArea {
-                                    id: swMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.setTypeColor(typeRow.key, sw.modelData)
-                                }
-                            }
+                    Repeater {
+                        model: win.currentPalette.colors
+                        delegate: Swatch {
+                            required property string modelData
+                            color: modelData
+                            selected: typeRow.used === modelData
+                            onClicked: win.assignColor(typeRow.key, modelData)
                         }
                     }
                 }
@@ -3417,22 +3473,9 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: 6
-                FlatButton {
-                    text: "Tout par défaut"
-                    tint: theme.muted
-                    enabled: win.types.some(t => win.customColor(t.key) !== "")
-                    onClicked: win.types.forEach(t => win.setTypeColor(t.key, ""))
-                }
                 Item { Layout.fillWidth: true }
                 FlatButton { text: "Fermer"; primary: true; onClicked: settingsDialog.close() }
             }
         }
-    }
-
-    ColorDialog {
-        id: colorPicker
-        property string typeKey: "work"
-        title: "Couleur : " + win.typeName(typeKey)
-        onAccepted: win.setTypeColor(typeKey, String(selectedColor))
     }
 }
