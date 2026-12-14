@@ -324,16 +324,12 @@ ApplicationWindow {
 
     // Durée d'un bloc (préparation + répétitions), en ms.
     function blockDurationMs(b) {
-        const blk = blockModel.get(b)
-        if (!blk) return 0
-        const n = Math.max(1, Number(blk.rounds) || 1)
-        let sec = Number(blk.prep) || 0
-        for (let i = 0; i < blk.steps.count; i++) {
-            const st = blk.steps.get(i)
-            if (st.seconds > 0)
-                sec += st.seconds * n
-        }
-        return sec * 1000
+        if (!blockModel.get(b)) return 0
+        let ms = 0
+        for (let r = 1; r <= blockRounds(b); r++)
+            for (const i of sequenceFor(b, r))
+                ms += stepAt(b, i).seconds * 1000
+        return ms
     }
 
     // À appeler après chaque modification des blocs ou des étapes.
@@ -384,17 +380,10 @@ ApplicationWindow {
                 return true
         return false
     }
-    function isFinalBlock(b) {
-        for (let k = b + 1; k < blockModel.count; k++)
-            if (blockPlayable(k))
-                return false
-        return true
-    }
 
     // Étapes jouées à la répétition r du bloc b (-1 : sa préparation) : les
     // étapes à 0 sont sautées, la préparation du bloc n'est jouée qu'avant
-    // sa première répétition, et la séance s'arrête sur le dernier temps de travail (ni
-    // transition ni récupération avant la fin).
+    // sa première répétition.
     function sequenceFor(b, r) {
         const steps = stepsOf(b)
         const idx = []
@@ -404,11 +393,6 @@ ApplicationWindow {
                 continue
             idx.push(i)
         }
-        // (Seulement s'il y a un temps de travail : un bloc fait uniquement
-        // de récupérations, par exemple, est joué en entier.)
-        if (isLastRoundOf(b, r) && isFinalBlock(b) && idx.some(i => steps.get(i).type === "work"))
-            while (["trans", "rest"].includes(steps.get(idx[idx.length - 1]).type))
-                idx.pop()
         if (r === 1 && idx.length && blockModel.get(b).prep > 0)
             idx.unshift(-1)
         return idx
@@ -416,13 +400,8 @@ ApplicationWindow {
 
     function computeTotal() {
         let ms = 0
-        for (let b = 0; b < blockModel.count; b++) {
-            if (!blockPlayable(b))
-                continue
-            for (let r = 1; r <= blockRounds(b); r++)
-                for (const i of sequenceFor(b, r))
-                    ms += stepAt(b, i).seconds * 1000
-        }
+        for (let b = 0; b < blockModel.count; b++)
+            ms += blockDurationMs(b)
         return ms
     }
 
@@ -1767,7 +1746,8 @@ ApplicationWindow {
                     // écart en plus entre deux blocs.
                     readonly property real blockGap: 6 * dial.g.b
                     // Durée de chaque répétition jouée, dans l'ordre (et son
-                    // début, en ms depuis le départ).
+                    // début, en ms depuis le départ). La préparation d'un bloc n'a pas
+                    // de pastille : sa place reste vide.
                     readonly property var pills: {
                         win.editsVersion
                         const list = []
@@ -1778,12 +1758,17 @@ ApplicationWindow {
                                 continue
                             g++
                             for (let r = 1; r <= win.blockRounds(b); r++) {
+                                const from = at   // là où le clic emmène
                                 let ms = 0
-                                for (const i of win.sequenceFor(b, r))
-                                    ms += win.stepAt(b, i).seconds * 1000
+                                for (const i of win.sequenceFor(b, r)) {
+                                    if (i < 0)
+                                        at += win.stepAt(b, i).seconds * 1000
+                                    else
+                                        ms += win.stepAt(b, i).seconds * 1000
+                                }
                                 if (ms <= 0)
                                     continue
-                                list.push({ start: at, ms: ms, b: b, r: r, g: g })
+                                list.push({ start: at, from: from, ms: ms, b: b, r: r, g: g })
                                 at += ms
                             }
                         }
@@ -1876,7 +1861,7 @@ ApplicationWindow {
                                         else if (totalBar.hoverIdx === pill.index)
                                             totalBar.hoverIdx = -1
                                     }
-                                    onClicked: win.jumpTo(pill.modelData.b, pill.modelData.r, pill.modelData.start)
+                                    onClicked: win.jumpTo(pill.modelData.b, pill.modelData.r, pill.modelData.from)
                                 }
                                 Item {
                                     id: pillMask

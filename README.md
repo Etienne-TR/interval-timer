@@ -13,8 +13,7 @@ début de chaque phase.
 - Étape : libellé, type (préparation, travail, transition, récupération),
   durée. La couleur (pastille devant le libellé) et le son dépendent du type. Une étape de préparation de la
   liste est jouée à chaque répétition (à la différence de la préparation
-  initiale du bloc) ; la séance s'arrête sur son
-  dernier temps de travail. Une étape à 0:00 est sautée.
+  initiale du bloc). Une étape à 0:00 est sautée.
 - La dernière séance est reprise au lancement.
 - Blocs gardés : un nouveau bloc est gardé dès sa création, puis suit
   d'office les modifications faites à ce bloc et à ses étapes (un nouveau
@@ -32,7 +31,7 @@ début de chaque phase.
   barre : une pastille par répétition, bout à bout d'un bloc au suivant,
   de largeur proportionnelle à sa durée (pleine une fois jouée, elle se
   remplit pendant la répétition en cours), et le temps restant de la séance
-  au bout.
+  au bout. La préparation initiale d'un bloc y reste un vide.
 - Interface aux couleurs du thème du système (palette Qt, par exemple celle
   de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
   pour les boutons principaux. Les couleurs des types d'étape, elles, ne
