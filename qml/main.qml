@@ -103,6 +103,7 @@ ApplicationWindow {
         property string library: ""    // anciennes séances enregistrées, lues une fois
         property bool voice: true      // annonces vocales
         property bool sounds: true     // bips de début d'étape et de fin
+        property real volume: 1        // curseur du volume (0 à 1), bips et voix
         // Couleurs de type choisies ("" : couleur par défaut)
         property string colorPrep: ""
         property string colorWork: ""
@@ -666,10 +667,28 @@ ApplicationWindow {
         }
     }
 
-    SoundEffect { id: workSound; source: soundDir + "/work.wav" }
-    SoundEffect { id: transSound; source: soundDir + "/trans.wav" }
-    SoundEffect { id: restSound; source: soundDir + "/rest.wav" }
-    SoundEffect { id: doneSound; source: soundDir + "/done.wav" }
+    // Gain appliqué aux sons : le carré du curseur, pour que sa course
+    // paraisse régulière à l'oreille.
+    readonly property real gain: settings.volume * settings.volume
+    function setVolume(v) { settings.volume = Math.max(0, Math.min(1, v)) }
+    // Molette : un cran mène au multiple de 5 suivant (47 → 50 ou 45). Le
+    // pavé tactile envoie des fractions de cran, cumulées jusqu'à en faire un.
+    property int wheelRest: 0
+    function wheelVolume(event) {
+        wheelRest += event.angleDelta.y
+        const n = Math.trunc(wheelRest / 120)
+        if (n === 0)
+            return
+        wheelRest -= n * 120
+        const percent = Math.round(settings.volume * 100)
+        const step = n > 0 ? Math.floor(percent / 5) : Math.ceil(percent / 5)
+        setVolume((step + n) * 5 / 100)
+    }
+
+    SoundEffect { id: workSound; source: soundDir + "/work.wav"; volume: win.gain }
+    SoundEffect { id: transSound; source: soundDir + "/trans.wav"; volume: win.gain }
+    SoundEffect { id: restSound; source: soundDir + "/rest.wav"; volume: win.gain }
+    SoundEffect { id: doneSound; source: soundDir + "/done.wav"; volume: win.gain }
 
     // ---- Annonces vocales (Piper, voir src/voice.cpp) ----------------------
     readonly property bool voiceAvailable: typeof voice !== "undefined" && voice.available
@@ -859,12 +878,12 @@ ApplicationWindow {
 
     MediaPlayer {
         id: countPlayer
-        audioOutput: AudioOutput { }
+        audioOutput: AudioOutput { volume: win.gain }
     }
 
     MediaPlayer {
         id: voicePlayer
-        audioOutput: AudioOutput { }
+        audioOutput: AudioOutput { volume: win.gain }
         onMediaStatusChanged: if (mediaStatus === MediaPlayer.EndOfMedia) win.playNextVoice()
     }
 
@@ -1604,10 +1623,25 @@ ApplicationWindow {
                     z: 2
 
                     IconToggle {
+                        id: speaker
                         on: settings.sounds
-                        tip: on ? "Couper les bips" : "Activer les bips"
                         onFlipped: settings.sounds = !settings.sounds
-                        // Haut-parleur, avec ondes (activé) ou croix (coupé)
+                        // Survol : curseur du volume ; molette : réglage direct
+                        onHoveredChanged: if (hovered) volumePopup.open()
+                        WheelHandler {
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: event => {
+                                win.wheelVolume(event)
+                                volumePopup.open()
+                            }
+                        }
+                        VolumePopup {
+                            id: volumePopup
+                            anchorHovered: speaker.hovered
+                            x: (speaker.width - width) / 2
+                            y: speaker.height + 4
+                        }
+                        // Haut-parleur, avec ondes (selon le volume) ou croix (coupé)
                         Shape {
                             anchors.fill: parent
                             preferredRendererType: Shape.CurveRenderer
@@ -1623,12 +1657,12 @@ ApplicationWindow {
                                 PathLine { x: 9; y: 15 }
                             }
                             ShapePath {
-                                strokeColor: settings.sounds ? theme.text : "transparent"
+                                strokeColor: settings.sounds && settings.volume > 0 ? theme.text : "transparent"
                                 strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                                 PathAngleArc { centerX: 18; centerY: 18; radiusX: 4.5; radiusY: 4.5; startAngle: -45; sweepAngle: 90 }
                             }
                             ShapePath {
-                                strokeColor: settings.sounds ? theme.text : "transparent"
+                                strokeColor: settings.sounds && settings.volume >= 0.5 ? theme.text : "transparent"
                                 strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                                 PathAngleArc { centerX: 18; centerY: 18; radiusX: 8.5; radiusY: 8.5; startAngle: -45; sweepAngle: 90 }
                             }
@@ -2503,7 +2537,7 @@ ApplicationWindow {
         focusPolicy: Qt.NoFocus
         onClicked: flipped()
         Tip {
-            visible: parent.hovered
+            visible: parent.hovered && tip !== ""
             text: tip
             delay: 400
         }
@@ -2512,6 +2546,64 @@ ApplicationWindow {
             color: it.down ? theme.track : it.hovered ? theme.hover : "transparent"
         }
         contentItem: Item { id: iconBox }
+    }
+
+    // Curseur vertical du volume, sous le haut-parleur. Reste ouvert tant que
+    // la souris est sur le picto ou sur lui, ou que le curseur est tenu.
+    component VolumePopup: Popup {
+        id: vp
+        property bool anchorHovered: false
+        padding: 0
+        width: 44
+        height: 168
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        background: Rectangle { radius: 12; color: theme.surface; border.width: 1; border.color: theme.line }
+        Timer {
+            interval: 350
+            running: vp.opened && !vp.anchorHovered && !overPopup.hovered && !volumeSlider.pressed
+            onTriggered: vp.close()
+        }
+        contentItem: Item {
+            HoverHandler { id: overPopup }
+            WheelHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: event => win.wheelVolume(event)
+            }
+            Label {
+                anchors { top: parent.top; topMargin: 8; horizontalCenter: parent.horizontalCenter }
+                text: Math.round(settings.volume * 100)
+                color: theme.muted
+                font.pixelSize: 12
+            }
+            Slider {
+                id: volumeSlider
+                anchors { fill: parent; topMargin: 28; bottomMargin: 8 }
+                orientation: Qt.Vertical
+                focusPolicy: Qt.NoFocus
+                padding: 0
+                value: settings.volume
+                onMoved: win.setVolume(value)
+                // Au relâchement : un bip pour juger du volume
+                onPressedChanged: if (!pressed && settings.sounds) restSound.play()
+                background: Rectangle {
+                    x: (volumeSlider.width - width) / 2
+                    y: 7
+                    width: 4; height: volumeSlider.height - 14; radius: 2
+                    color: theme.track
+                    Rectangle {
+                        y: volumeSlider.visualPosition * parent.height
+                        width: parent.width; height: parent.height - y; radius: 2
+                        color: theme.accent
+                    }
+                }
+                handle: Rectangle {
+                    x: (volumeSlider.width - width) / 2
+                    y: volumeSlider.visualPosition * (volumeSlider.height - height)
+                    width: 14; height: 14; radius: 7
+                    color: theme.accent
+                }
+            }
+        }
     }
 
     component SectionTitle: Label {

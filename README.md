@@ -37,6 +37,8 @@ début de chaque phase.
   de Noctalia via kdeglobals) : neutres tirées du fond et du texte, accent
   pour les boutons principaux. Les couleurs des types d'étape, elles, ne
   suivent pas le thème : fixes par défaut, réglables dans les paramètres.
+- Volume (bips et voix) : au survol du haut-parleur, un curseur vertical ;
+  la molette sur le picto règle aussi. Un clic sur le picto coupe les bips.
 - Pictos en haut à droite du minuteur : bips, annonce vocale, paramètres
   (engrenage : couleur de chaque type, au choix parmi douze pastilles ou
   libre avec « Autre… », et retour aux couleurs par défaut).
