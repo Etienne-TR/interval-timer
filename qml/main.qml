@@ -1688,24 +1688,30 @@ ApplicationWindow {
                     readonly property real remainingMs: Math.max(0, win.totalMs - win.elapsedMs)
                     // Pastille survolée (-1 : aucune) : aperçu du saut.
                     property int hoverIdx: -1
-                    readonly property real pillGap: 4 * dial.g.b
+                    readonly property real pillGap: 2 * dial.g.b
                     readonly property real pillH: 12 * dial.g.b
+                    // Les pastilles d'un bloc sont soudées (coins presque
+                    // droits, seuls les bouts du bloc sont ronds), avec un
+                    // écart en plus entre deux blocs.
+                    readonly property real blockGap: 6 * dial.g.b
                     // Durée de chaque répétition jouée, dans l'ordre (et son
                     // début, en ms depuis le départ).
                     readonly property var pills: {
                         win.editsVersion
                         const list = []
                         let at = 0
+                        let g = -1          // rang du bloc parmi ceux joués
                         for (let b = 0; b < blockModel.count; b++) {
                             if (!win.blockPlayable(b))
                                 continue
+                            g++
                             for (let r = 1; r <= win.blockRounds(b); r++) {
                                 let ms = 0
                                 for (const i of win.sequenceFor(b, r))
                                     ms += win.stepAt(b, i).seconds * 1000
                                 if (ms <= 0)
                                     continue
-                                list.push({ start: at, ms: ms, b: b, r: r })
+                                list.push({ start: at, ms: ms, b: b, r: r, g: g })
                                 at += ms
                             }
                         }
@@ -1714,11 +1720,12 @@ ApplicationWindow {
                     // Place pour les pastilles : la barre moins le temps (de
                     // largeur fixe, celle du temps total) et les écarts.
                     readonly property real pillsW: Math.max(0, width - timeLabel.width - 10 * dial.g.b
-                                                            - Math.max(0, pills.length - 1) * pillGap)
+                                                            - Math.max(0, pills.length - 1) * pillGap
+                                                            - (pills.length ? pills[pills.length - 1].g * blockGap : 0))
 
-                    Row {
+                    Item {
                         id: pillRow
-                        spacing: totalBar.pillGap
+                        height: totalBar.pillH
                         anchors.verticalCenter: parent.verticalCenter
                         Repeater {
                             model: totalBar.pills
@@ -1726,9 +1733,16 @@ ApplicationWindow {
                                 id: pill
                                 required property var modelData
                                 required property int index
+                                x: totalBar.pillsW * modelData.start / win.totalMs
+                                   + index * totalBar.pillGap + modelData.g * totalBar.blockGap
                                 width: Math.max(2, totalBar.pillsW * modelData.ms / win.totalMs)
                                 height: totalBar.pillH
-                                radius: height / 2
+                                readonly property bool firstOfBlock: totalBar.pills[index - 1]?.g !== modelData.g
+                                readonly property bool lastOfBlock: totalBar.pills[index + 1]?.g !== modelData.g
+                                readonly property real leftR: firstOfBlock ? height / 2 : 1.5
+                                readonly property real rightR: lastOfBlock ? height / 2 : 1.5
+                                topLeftRadius: leftR; bottomLeftRadius: leftR
+                                topRightRadius: rightR; bottomRightRadius: rightR
                                 // (un peu plus marqué que la piste des anneaux : sur
                                 // un fond d'image, les pastilles à venir se voient)
                                 // La pastille en cours est plus marquée (gris foncé) ;
@@ -1781,7 +1795,11 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     visible: false
                                     layer.enabled: true
-                                    Rectangle { anchors.fill: parent; radius: height / 2 }
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        topLeftRadius: pill.leftR; bottomLeftRadius: pill.leftR
+                                        topRightRadius: pill.rightR; bottomRightRadius: pill.rightR
+                                    }
                                 }
                             }
                         }
@@ -1809,12 +1827,23 @@ ApplicationWindow {
                         }
                     }
 
+                    // Infobulle de la pastille survolée : son bloc et sa répétition.
                     Tip {
-                        visible: totalHover.hovered
-                        text: "Temps restant de la séance ; une pastille par répétition (clic : y aller)"
+                        readonly property var pill: totalBar.pills[totalBar.hoverIdx] ?? null
+                        visible: pill !== null
+                        textAlignment: Text.AlignHCenter
+                        // Centrée au-dessus de la pastille survolée
+                        x: pill === null ? 0 : totalBar.pillsW * (pill.start + pill.ms / 2) / win.totalMs
+                           + totalBar.hoverIdx * totalBar.pillGap + pill.g * totalBar.blockGap - width / 2
+                        text: {
+                            win.editsVersion
+                            if (!pill)
+                                return ""
+                            const name = blockModel.get(pill.b).name
+                            return (name !== "" ? name : "Bloc " + (pill.b + 1)) + "\nRépétition " + pill.r + "/" + win.blockRounds(pill.b)
+                        }
                         delay: 600
                     }
-                    HoverHandler { id: totalHover }
                 }
 
                 // Boutons (réduits avec le grand anneau en petite fenêtre)
@@ -2431,8 +2460,9 @@ ApplicationWindow {
     // Infobulle arrondie comme les autres composants.
     component Tip: ToolTip {
         id: tp
+        property int textAlignment: Text.AlignLeft
         padding: 8
-        contentItem: Label { text: tp.text; color: theme.text; font.pixelSize: 13; wrapMode: Text.Wrap }
+        contentItem: Label { text: tp.text; color: theme.text; font.pixelSize: 13; wrapMode: Text.Wrap; horizontalAlignment: tp.textAlignment }
         background: Rectangle { radius: 8; color: theme.surface; border.width: 1; border.color: theme.line }
     }
 
