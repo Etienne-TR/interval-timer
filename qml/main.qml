@@ -1754,6 +1754,10 @@ ApplicationWindow {
                     height: 22 * dial.g.b
 
                     readonly property real remainingMs: Math.max(0, win.totalMs - win.elapsedMs)
+                    // Survol de la grande couronne : temps écoulé qu'on aurait
+                    // en cliquant (-1 : pas d'aperçu).
+                    readonly property real previewMs: !mainRing.preview || win.phase === "done" ? -1
+                        : (win.phase === "run" ? win.elapsedBaseMs : 0) + seekArea.hoverF * win.phaseMs
                     // Pastille survolée (-1 : aucune) : aperçu du saut.
                     property int hoverIdx: -1
                     readonly property real pillGap: 2 * dial.g.b
@@ -1825,9 +1829,19 @@ ApplicationWindow {
                                 readonly property real done: Math.max(0, Math.min(1, (win.elapsedMs - modelData.start) / modelData.ms))
                                 // Remplissage : bord droit droit, rogné aux
                                 // bouts arrondis de la pastille (masque)
+                                // Aperçu (voir mainRing), sur la pastille en cours
+                                // (à l'arrêt : la première) : plein jusqu'au plus
+                                // court des deux, teinte intermédiaire entre eux.
+                                readonly property bool preview: totalBar.previewMs >= 0
+                                    && (current || (win.phase === "idle" && index === 0))
+                                readonly property real target: preview
+                                    ? Math.max(0, Math.min(1, (totalBar.previewMs - modelData.start) / modelData.ms)) : done
+                                readonly property real lo: Math.min(done, target)
+                                readonly property real hi: Math.max(done, target)
+                                readonly property color fill: win.mix(theme.muted, theme.text, 0.6)
                                 Item {
                                     anchors.fill: parent
-                                    visible: parent.current && parent.done > 0
+                                    visible: (pill.current || pill.preview) && pill.hi > 0
                                     layer.enabled: true
                                     layer.effect: MultiEffect {
                                         maskEnabled: true
@@ -1835,8 +1849,14 @@ ApplicationWindow {
                                     }
                                     Rectangle {
                                         height: parent.height
-                                        width: parent.width * pill.done
-                                        color: win.mix(theme.muted, theme.text, 0.6)
+                                        width: parent.width * pill.lo
+                                        color: pill.fill
+                                    }
+                                    Rectangle {
+                                        height: parent.height
+                                        x: parent.width * pill.lo
+                                        width: parent.width * (pill.hi - pill.lo)
+                                        color: win.mix(pill.fill, pill.color, 0.5)
                                     }
                                 }
                                 // Cliquer : aller au début de cette répétition.
