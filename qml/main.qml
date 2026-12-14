@@ -113,6 +113,10 @@ ApplicationWindow {
     // Séance = suite de blocs { name, rounds (1 à 99), prep, steps }, chaque
     // bloc ayant sa préparation (secondes, jouée une fois avant la première
     // répétition ; 0 : aucune) et sa liste d'étapes { label, type, seconds }.
+    // Jeu d'une ligne ou d'un bloc glissé au-delà des bouts de sa liste : même
+    // seul ou au bord, il bouge, et montre qu'il se glisse.
+    readonly property int dragPlay: 8
+    readonly property int holdDelay: 400   // appui prolongé : soulève
     ListModel { id: blockModel }
 
     function stepsOf(b) { return blockModel.get(b).steps }
@@ -2094,7 +2098,11 @@ ApplicationWindow {
                 id: blocksView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                contentHeight: blocksCol.implicitHeight
+                // Marge en haut, reprise sur l'espace au-dessus : le premier bloc
+                // glissé vers le haut n'est pas rogné
+                readonly property int headroom: win.dragPlay + 4
+                Layout.topMargin: -headroom
+                contentHeight: blocksCol.implicitHeight + headroom
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 interactive: contentHeight > height
@@ -2102,6 +2110,7 @@ ApplicationWindow {
 
                 ColumnLayout {
                     id: blocksCol
+                    y: blocksView.headroom
                     width: blocksView.width
                     spacing: 14
 
@@ -2177,6 +2186,15 @@ ApplicationWindow {
                                     // Doigt : clic ; main sur la poignée : glisser
                                     cursorShape: blockItem.dragging ? Qt.ClosedHandCursor
                                                  : !win.sessionActive && mouseX < 24 ? Qt.OpenHandCursor : Qt.PointingHandCursor
+                                    // Soulevé sans bouger : appui prolongé
+                                    function lift() {
+                                        if (win.sessionActive)
+                                            return
+                                        blockItem.dragTop = blockItem.y
+                                        blockItem.dragging = true
+                                    }
+                                    pressAndHoldInterval: win.holdDelay
+                                    onPressAndHold: if (!blockItem.dragging) lift()
                                     onPressed: (mouse) => {
                                         pressY = mapToItem(null, mouse.x, mouse.y).y
                                         grabY = mapToItem(blocksCol, mouse.x, mouse.y).y - blockItem.y
@@ -2187,10 +2205,10 @@ ApplicationWindow {
                                             return
                                         if (!blockItem.dragging && Math.abs(mapToItem(null, mouse.x, mouse.y).y - pressY) < 6)
                                             return
-                                        // Pas plus haut que le premier bloc, ni plus
-                                        // bas que le dernier (« Ajouter des blocs »)
+                                        // Bornée à la liste, à un petit jeu près : le
+                                        // premier et le dernier bougent aussi
                                         const last = blockRepeater.itemAt(blockModel.count - 1)
-                                        const top = Math.max(0, Math.min(last.y + last.height - blockItem.height,
+                                        const top = Math.max(-win.dragPlay, Math.min(last.y + last.height - blockItem.height + win.dragPlay,
                                             mapToItem(blocksCol, mouse.x, mouse.y).y - grabY))
                                         blockItem.dragTop = top
                                         blockItem.dragging = true
@@ -2386,6 +2404,15 @@ ApplicationWindow {
                 // Doigt : clic ; main sur la poignée : glisser
                 cursorShape: win.sessionActive ? Qt.ArrowCursor : dragging ? Qt.ClosedHandCursor
                              : mouseX < 24 ? Qt.OpenHandCursor : Qt.PointingHandCursor
+                // Soulevée sans bouger : appui prolongé
+                function lift() {
+                    if (win.sessionActive)
+                        return
+                    wrapper.dragTop = wrapper.y
+                    dragging = true
+                }
+                pressAndHoldInterval: win.holdDelay
+                onPressAndHold: if (!dragging) lift()
                 onPressed: (mouse) => {
                     pressY = mapToItem(null, mouse.x, mouse.y).y
                     grabY = mapToItem(wrapper.list.contentItem, mouse.x, mouse.y).y - wrapper.y
@@ -2397,7 +2424,7 @@ ApplicationWindow {
                     if (!dragging && Math.abs(mapToItem(null, mouse.x, mouse.y).y - pressY) < 6)
                         return
                     const step = wrapper.height + wrapper.list.spacing
-                    const top = Math.max(0, Math.min((wrapper.stepModel.count - 1) * step,
+                    const top = Math.max(-win.dragPlay, Math.min((wrapper.stepModel.count - 1) * step + win.dragPlay,
                         mapToItem(wrapper.list.contentItem, mouse.x, mouse.y).y - grabY))
                     wrapper.dragTop = top
                     dragging = true
