@@ -271,9 +271,23 @@ ApplicationWindow {
             const n = Math.max(1, Number(b.rounds) || 1)
             sec += Number(b.prep) || 0
             for (const s of steps)
-                sec += s.seconds * (s.type === "prep" ? 1 : n)
+                sec += s.seconds * n
         }
         return "≈ " + fmt(sec * 1000)
+    }
+
+    // Durée d'un bloc (préparation + répétitions), en ms.
+    function blockDurationMs(b) {
+        const blk = blockModel.get(b)
+        if (!blk) return 0
+        const n = Math.max(1, Number(blk.rounds) || 1)
+        let sec = Number(blk.prep) || 0
+        for (let i = 0; i < blk.steps.count; i++) {
+            const st = blk.steps.get(i)
+            if (st.seconds > 0)
+                sec += st.seconds * n
+        }
+        return sec * 1000
     }
 
     // À appeler après chaque modification des blocs ou des étapes.
@@ -331,15 +345,15 @@ ApplicationWindow {
     }
 
     // Étapes jouées à la répétition r du bloc b (-1 : sa préparation) : les
-    // étapes à 0 sont sautées, la préparation n'est jouée qu'à la première
-    // répétition du bloc, et la séance s'arrête sur le dernier temps de travail (ni
+    // étapes à 0 sont sautées, la préparation du bloc n'est jouée qu'avant
+    // sa première répétition, et la séance s'arrête sur le dernier temps de travail (ni
     // transition ni récupération avant la fin).
     function sequenceFor(b, r) {
         const steps = stepsOf(b)
         const idx = []
         for (let i = 0; i < steps.count; i++) {
             const s = steps.get(i)
-            if (s.seconds <= 0 || (s.type === "prep" && r > 1))
+            if (s.seconds <= 0)
                 continue
             idx.push(i)
         }
@@ -394,6 +408,13 @@ ApplicationWindow {
     }
 
     property int stepSerial: 0      // change à chaque nouvelle étape (animation)
+    property int stepTarget: 0      // étape visée par l'animation (position dans seq)
+    property bool stepNewSeq: false // l'étape visée est dans une nouvelle répétition / un nouveau bloc
+    function bumpStep(target, newSeq) {
+        stepTarget = target
+        stepNewSeq = newSeq
+        stepSerial++
+    }
     function enterStep(pos, startAt) {
         seqPos = pos
         showStep(block, seq[pos])
@@ -447,7 +468,7 @@ ApplicationWindow {
     function advance(startAt) {
         if (seqPos + 1 < seq.length) {
             elapsedBaseMs += phaseMs
-            stepSerial++; enterStep(seqPos + 1, startAt)
+            bumpStep(seqPos + 1, false); enterStep(seqPos + 1, startAt)
             return
         }
         // Répétition suivante du bloc, sinon bloc suivant.
@@ -457,7 +478,7 @@ ApplicationWindow {
                 elapsedBaseMs += phaseMs
                 round += 1
                 seq = next
-                stepSerial++; enterStep(0, startAt)
+                bumpStep(0, true); enterStep(0, startAt)
                 return
             }
         }
@@ -470,7 +491,7 @@ ApplicationWindow {
         block = b
         round = 1
         seq = sequenceFor(b, 1)
-        stepSerial++; enterStep(0, startAt)
+        bumpStep(0, true); enterStep(0, startAt)
     }
 
     // Saute au début de la répétition r du bloc b (début à startMs depuis le
@@ -489,6 +510,24 @@ ApplicationWindow {
         seq = sequenceFor(b, r)
         elapsedBaseMs = startMs
         enterStep(0, Date.now())
+    }
+
+    // Saute à l'étape pos de la répétition en cours (clic sur l'anneau fin).
+    // Le temps écoulé suit la position : les étapes qu'on enjambe comptent
+    // (ou se décomptent) entières. En marche, la séance continue ; en pause,
+    // l'étape est mise en place en pause.
+    function goToStep(pos) {
+        if (!prepareRun() || pos < 0 || pos >= seq.length)
+            return
+        seeking = false
+        let delta = 0
+        const lo = Math.min(pos, seqPos), hi = Math.max(pos, seqPos)
+        for (let k = lo; k < hi; k++)
+            delta += stepAt(block, seq[k]).seconds * 1000
+        elapsedBaseMs += pos > seqPos ? delta : -delta
+        if (pos !== seqPos)     // même étape : on la relance sans animer les noms
+            bumpStep(pos, false)
+        enterStep(pos, Date.now())
     }
 
     // Met la séance en place sur sa première étape, en pause. Faux s'il
@@ -838,14 +877,44 @@ ApplicationWindow {
             if (b < 0) return null
             r = 1; sq = sequenceFor(b, 1); pos = 0
         }
-        const at = (bb, i) => ({ b: bb, label: labelOf(stepAt(bb, i)), type: stepAt(bb, i).type, seconds: stepAt(bb, i).seconds })
-        if (pos + 1 < sq.length) return at(b, sq[pos + 1])
+        if (pos + 1 < sq.length) return stepInfo(b, sq[pos + 1])
+        return afterSeq(b, r)
+    }
+    function stepInfo(b, i) {
+        return { b: b, label: labelOf(stepAt(b, i)), type: stepAt(b, i).type, seconds: stepAt(b, i).seconds }
+    }
+    // Étape qui suit la répétition r du bloc b (ou null à la fin de la séance).
+    function afterSeq(b, r) {
         if (!isLastRoundOf(b, r)) {
             const nx = sequenceFor(b, r + 1)
-            if (nx.length) return at(b, nx[0])
+            if (nx.length) return stepInfo(b, nx[0])
         }
         const nb = nextPlayable(b + 1)
-        return nb < 0 ? null : at(nb, sequenceFor(nb, 1)[0])
+        return nb < 0 ? null : stepInfo(nb, sequenceFor(nb, 1)[0])
+    }
+    // Texte d'une étape à venir : préfixé du nom de son bloc si ce n'est pas
+    // celui qui est affiché.
+    function entryText(n) {
+        const name = blockModel.get(n.b).name
+        const showBlock = multiBlock && name !== "" && n.b !== (phase === "idle" ? nextPlayable(0) : block)
+        return (showBlock ? name + " · " : "") + n.label
+    }
+    // Les étapes de la répétition affichée, puis celle qui suit (ou « Fin ») :
+    // la colonne qui défile autour du décompte.
+    function reelEntries() {
+        editsVersion
+        if (phase === "done") return [{ label: "", type: "", seconds: 0 }]
+        let b = block, r = round, sq = seq
+        if (phase === "idle") {
+            b = nextPlayable(0)
+            if (b < 0) return [{ label: "", type: "", seconds: 0 }]
+            r = 1; sq = sequenceFor(b, 1)
+        }
+        const out = sq.map(i => stepInfo(b, i))
+        const n = afterSeq(b, r)
+        out.push(n ? { label: entryText(n), type: n.type, seconds: n.seconds }
+                   : { label: "Fin", type: "", seconds: 0 })
+        return out
     }
     function nextDuration() {
         if (phase === "done") return ""
@@ -855,10 +924,7 @@ ApplicationWindow {
     function nextText() {
         if (phase === "done") return ""
         const n = nextStep()
-        if (!n) return "Fin"
-        const name = blockModel.get(n.b).name
-        const showBlock = multiBlock && name !== "" && n.b !== (phase === "idle" ? nextPlayable(0) : block)
-        return (showBlock ? name + " · " : "") + n.label
+        return n ? entryText(n) : "Fin"
     }
 
     // Raccourcis : Espace = lecture / pause, R = remise à zéro, N ou → =
@@ -1095,6 +1161,9 @@ ApplicationWindow {
                     }
                     visible: segs.length > 0
                     readonly property real gap: 2    // degrés entre deux étapes
+                    property int hoverPos: -1        // étape sous le curseur (-1 : aucune)
+                    // Limite entre la zone de la couronne et celle de l'anneau fin
+                    readonly property real bound: dial.radius - dial.stroke / 2 - 1.5
                     // Bouts arrondis : arcs raccourcis de l'angle du rond (voir mainRing)
                     readonly property real cap: (w / 2) / r * 180 / Math.PI
                     // Début de l'étape en cours, en fraction de tour depuis 12 h
@@ -1107,6 +1176,34 @@ ApplicationWindow {
                         const m = (((curStart - mainRing.offTarget) % 1) + 1) % 1
                         if (m > 0) { mainRing.offTarget += m; mainRing.off = mainRing.offTarget }
                     }
+                    // Cliquer sur une étape : y aller. Zone plus épaisse que le
+                    // trait ; au survol, l'étape visée s'éclaircit.
+                    MouseArea {
+                        id: stepArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        function posAt(mx, my) {
+                            const dx = mx - width / 2, dy = my - height / 2
+                            const d = Math.sqrt(dx * dx + dy * dy)
+                            if (d >= stepRing.bound || d < stepRing.r - stepRing.w * 1.5)
+                                return -1
+                            let a = Math.atan2(dx, -dy) * 180 / Math.PI - 90
+                            while (a < -90) a += 360
+                            while (a >= 270) a -= 360
+                            for (const g of stepRing.segs)
+                                if (a >= g.start && a < g.start + g.sweep + stepRing.gap)
+                                    return g.pos
+                            return -1
+                        }
+                        cursorShape: stepRing.hoverPos >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onPositionChanged: (mouse) => stepRing.hoverPos = posAt(mouse.x, mouse.y)
+                        onExited: stepRing.hoverPos = -1
+                        onPressed: (mouse) => {
+                            const p = posAt(mouse.x, mouse.y)
+                            if (p < 0) { mouse.accepted = false; return }
+                            win.goToStep(p)
+                        }
+                    }
                     Repeater {
                         model: stepRing.segs
                         delegate: Shape {
@@ -1118,8 +1215,10 @@ ApplicationWindow {
                             // progression remplit ; à venir : pâle.
                             readonly property bool past: win.phase === "run" && modelData.pos < win.seqPos
                             readonly property bool current: modelData.pos === win.seqPos
+                            // Survolée : la teinte change, pour montrer qu'on peut y cliquer.
+                            readonly property bool hovered: stepRing.hoverPos === modelData.pos
                             ShapePath {
-                                strokeColor: Qt.alpha(win.colorOf(modelData.type), past ? 1 : 0.22)
+                                strokeColor: Qt.alpha(win.colorOf(modelData.type), past ? (hovered ? 0.7 : 1) : (hovered ? 0.55 : 0.22))
                                 strokeWidth: stepRing.w
                                 fillColor: "transparent"
                                 capStyle: ShapePath.RoundCap
@@ -1183,38 +1282,87 @@ ApplicationWindow {
                     }
                 }
 
-                // Le décompte est centré dans l'anneau ; le nom de l'étape en
-                // cours est posé au-dessus, l'étape suivante en dessous.
-                // Changement d'étape : la nouvelle étape monte depuis la place
-                // de la suivante (slide 1 → 0) pendant que la nouvelle suivante
-                // monte du bas : tout glisse comme sur une même surface.
-                property real slide: 0
-                // Départ de l'animation = la place et la taille de l'étape
-                // suivante (qui devient l'étape en cours).
-                readonly property var slotDur: nextDur.visible ? nextDur : nextLine
-                readonly property real cdDy: nextCol.y + slotDur.y + slotDur.height / 2
-                                             - (countdown.y + countdown.height / 2)
-                readonly property real cdScale: slotDur.font.pixelSize / countdown.font.pixelSize
+                // Le décompte est centré dans l'anneau, le nom de l'étape en cours
+                // au-dessus. Toutes les étapes de la répétition (puis la suivante,
+                // ou « Fin ») sont disposées en colonne, comme sur un tambour : à
+                // chaque changement d'étape, la colonne défile jusqu'à l'étape
+                // visée, qu'elle soit voisine ou loin devant ou derrière. Chaque
+                // ligne se place d'après son écart rel à l'étape affichée : 0 en
+                // grand au centre, 1 en petit, en gris, à la place de la suivante,
+                // négatif au-dessus (elle s'efface), au-delà de 1 elle sort par le bas.
+                property bool ghostOn: false     // ligne de l'ancienne étape, devant la nouvelle répétition
+                readonly property int base: ghostOn ? 1 : 0
+                readonly property int curPos: win.phase === "run" ? win.seqPos : 0
+                // Défilement : animProg va de 0 à 1 ; la position suit à
+                // travers un profil à crans (voir detent) qui ralentit à chaque
+                // étape rencontrée, quand elle passe par son plus gros affichage.
+                property real animProg: 0
+                property int animFrom: 0
+                property int animDist: 1
+                property int animSign: 1
+                readonly property real animPos: animFrom + animSign * detent(animDist * animProg)
+                function detent(u) { return u - 0.5 * Math.sin(2 * Math.PI * u) / (2 * Math.PI) }
+                // Le décompte est grisé en pause, d'autant plus que la ligne est
+                // près du centre (une ligne qui devient l'étape en cours ne clignote pas).
+                property real pauseDim: !win.running && win.phase === "run" ? 0.5 : 0
+                Behavior on pauseDim { NumberAnimation { duration: 150 } }
+                // Ligne dont le texte est figé au départ de l'animation (l'étape
+                // quittée garde son dernier temps affiché).
+                property int snapIdx: -1
+                property string snapName: ""
+                property string snapTime: ""
+                property color snapNameColor: theme.text
+                readonly property real reelPos: reelAnim.running ? animPos : base + curPos
+                readonly property var reel: {
+                    const e = win.reelEntries()
+                    return ghostOn ? [{ label: "", type: "", seconds: 0 }].concat(e) : e
+                }
+                function yOf(r, dy) { return r <= 1 ? r * dy : dy + (r - 1) * dy * 0.7 }
+                function scaleOf(r, sc) {
+                    return r < 0 ? 1 - r * (sc - 1) : r <= 1 ? 1 + r * (sc - 1) : sc * (1 - 0.3 * (r - 1))
+                }
+                function opacityOf(r) {
+                    return r < 0 ? Math.max(0, 1 + 1.6 * r) : r <= 1 ? 1 : Math.max(0, 2 - r)
+                }
+                // Mesures : la place et la taille de l'étape suivante, relevées sur
+                // une mise en page témoin invisible.
+                readonly property real cdDy: nextCol.y + nextDur.y + nextDur.height / 2
+                                             - (probeCd.y + probeCd.height / 2)
+                readonly property real cdScale: nextDur.font.pixelSize / probeCd.font.pixelSize
                 readonly property real nmDy: nextCol.y + nextLine.y + nextLine.height / 2
-                                             - (nameLabel.y + nameLabel.height / 2)
-                readonly property real nmScale: nextLine.font.pixelSize / nameLabel.font.pixelSize
+                                             - (probeName.y + probeName.height / 2)
+                readonly property real nmScale: nextLine.font.pixelSize / probeName.font.pixelSize
                 readonly property color greyed: win.mix(theme.text, theme.bg, 0.5)
                 Connections {
                     target: win
                     function onStepSerialChanged() {
-                        // L'ancienne étape (encore affichée à cet instant) repart
-                        // vers le haut en s'effaçant, comme sur un tambour qui tourne.
-                        ghostName.text = nameLabel.text
-                        ghostName.col = nameLabel.color
-                        ghostTime.text = countdown.text
-                        ghostTime.col = countdown.color
-                        stepAnim.restart()
+                        // Appelé avant le changement d'étape : ce qui est affiché est
+                        // encore l'ancienne étape.
+                        reelAnim.stop()
+                        const ghost = win.stepNewSeq
+                        dial.snapName = win.centerLabel()
+                        dial.snapTime = win.fmt(win.remainingMs)
+                        dial.snapNameColor = win.phaseColor
+                        dial.ghostOn = ghost
+                        const from = ghost ? 0 : dial.curPos
+                        const to = ghost ? 1 : win.stepTarget
+                        dial.snapIdx = from
+                        dial.animFrom = from
+                        dial.animDist = Math.abs(to - from)
+                        dial.animSign = to > from ? 1 : -1
+                        dial.animProg = 0
+                        reelAnim.duration = Math.min(1100, 550 + 150 * (dial.animDist - 1))
+                        reelAnim.start()
                     }
                 }
-                SequentialAnimation {
-                    id: stepAnim
-                    ScriptAction { script: dial.slide = 1 }
-                    NumberAnimation { target: dial; property: "slide"; to: 0; duration: 500; easing.type: Easing.InOutSine }
+                NumberAnimation {
+                    id: reelAnim
+                    target: dial
+                    property: "animProg"
+                    from: 0
+                    to: 1
+                    easing.type: Easing.InOutSine
+                    onFinished: dial.ghostOn = false
                 }
                 // Les textes sont rognés au disque intérieur : l'étape qui arrive
                 // ou s'en va est masquée sous les couronnes.
@@ -1227,94 +1375,94 @@ ApplicationWindow {
                         maskEnabled: true
                         maskSource: clipDisc
                     }
-                    // Étape qui s'en va : fait le mouvement inverse de l'arrivée.
-                    Label {
-                        id: ghostTime
-                        property color col: theme.text
-                        anchors.centerIn: parent
-                        visible: stepAnim.running
-                        opacity: Math.max(0, 1 - (1 - dial.slide) * 1.6)
-                        transform: Translate { y: -(1 - dial.slide) * dial.cdDy }
-                        scale: 1 + (1 - dial.slide) * (dial.cdScale - 1)
-                        color: col
-                        font.pixelSize: countdown.font.pixelSize
-                        font.weight: Font.Light
-                        font.features: { "tnum": 1 }
+                    Repeater {
+                        model: dial.reel
+                        delegate: Item {
+                            id: row
+                            required property var modelData
+                            required property int index
+                            readonly property real rel: index - dial.reelPos
+                            readonly property bool isCur: index - dial.base === dial.curPos
+                            readonly property bool snap: index === dial.snapIdx && reelAnim.running
+                            readonly property real t: Math.max(0, Math.min(1, rel))
+                            anchors.fill: parent
+                            visible: rel > -1.05 && rel < 2.05
+                            opacity: dial.opacityOf(rel)
+
+                            Label {
+                                id: rowTime
+                                anchors.centerIn: parent
+                                text: row.snap ? dial.snapTime
+                                    : row.isCur ? win.fmt(win.remainingMs)
+                                    : row.modelData.seconds > 0 ? win.fmt(row.modelData.seconds * 1000) : ""
+                                color: win.mix(theme.text, dial.greyed, row.t)
+                                transform: Translate { y: dial.yOf(row.rel, dial.cdDy) }
+                                scale: dial.scaleOf(row.rel, dial.cdScale)
+                                font.pixelSize: probeCd.font.pixelSize
+                                font.weight: Font.Light
+                                font.features: { "tnum": 1 }
+                                opacity: 1 - dial.pauseDim * (1 - Math.min(1, Math.abs(row.rel)))
+                            }
+                            Label {
+                                anchors.horizontalCenter: rowTime.horizontalCenter
+                                anchors.bottom: rowTime.top
+                                anchors.bottomMargin: 4
+                                width: Math.min(implicitWidth, dial.size * 0.75 / Math.min(1, dial.scaleOf(row.rel, dial.nmScale)))
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: row.snap ? dial.snapName
+                                    : row.isCur ? win.centerLabel() : row.modelData.label
+                                color: win.mix(row.snap ? dial.snapNameColor
+                                               : row.isCur ? win.phaseColor
+                                               : row.modelData.type !== "" ? win.colorOf(row.modelData.type) : dial.greyed,
+                                               dial.greyed, row.t)
+                                transform: Translate { y: dial.yOf(row.rel, dial.nmDy) }
+                                scale: dial.scaleOf(row.rel, dial.nmScale)
+                                font.pixelSize: probeName.font.pixelSize
+                                font.weight: Font.DemiBold
+                            }
+                        }
                     }
+                    // Mise en page témoin (invisible) : donne la place et la taille
+                    // du décompte, du nom et de l'étape suivante au repos.
                     Label {
-                        id: ghostName
-                        property color col: theme.text
-                        anchors.horizontalCenter: ghostTime.horizontalCenter
-                        anchors.bottom: ghostTime.top
-                        anchors.bottomMargin: 4
-                        visible: stepAnim.running
-                        opacity: Math.max(0, 1 - (1 - dial.slide) * 1.6)
-                        transform: Translate { y: -(1 - dial.slide) * dial.nmDy }
-                        scale: 1 + (1 - dial.slide) * (dial.nmScale - 1)
-                        color: col
-                        font.pixelSize: nameLabel.font.pixelSize
-                        font.weight: Font.DemiBold
-                    }
-                    Label {
-                        id: countdown
+                        id: probeCd
                         anchors.centerIn: parent
-                        transform: Translate { y: dial.slide * dial.cdDy }
-                        scale: 1 + dial.slide * (dial.cdScale - 1)
-                        text: win.fmt(win.remainingMs)
-                        color: win.mix(theme.text, dial.greyed, dial.slide)
+                        opacity: 0
+                        text: "0:00"
                         font.pixelSize: Math.max(32, dial.size * 0.22)
                         font.weight: Font.Light
                         font.features: { "tnum": 1 }
-                        opacity: !win.running && win.phase === "run" ? 0.5 : 1
-                        Behavior on opacity { NumberAnimation { duration: 150 } }
                     }
                     Label {
-                        id: nameLabel
-                        anchors.horizontalCenter: countdown.horizontalCenter
-                        anchors.bottom: countdown.top
+                        id: probeName
+                        anchors.horizontalCenter: probeCd.horizontalCenter
+                        anchors.bottom: probeCd.top
                         anchors.bottomMargin: 4
-                        transform: Translate { y: dial.slide * dial.nmDy }
-                        scale: 1 + dial.slide * (dial.nmScale - 1)
-                        width: Math.min(implicitWidth, dial.size * 0.75)
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                        text: win.centerLabel()
-                        color: win.mix(win.phaseColor, dial.greyed, dial.slide)
+                        opacity: 0
+                        text: "Étape"
                         font.pixelSize: Math.max(14, dial.size * 0.07)
                         font.weight: Font.DemiBold
                     }
-                    // Étape suivante : même motif que l'étape en cours (nom puis
-                    // durée), en gris et bien plus petit, pour ne pas lui faire
-                    // concurrence ; « Fin » à la dernière.
                     ColumnLayout {
                         id: nextCol
-                        anchors.horizontalCenter: countdown.horizontalCenter
-                        anchors.top: countdown.bottom
+                        anchors.horizontalCenter: probeCd.horizontalCenter
+                        anchors.top: probeCd.bottom
                         anchors.topMargin: dial.size * 0.02
                         width: dial.size * 0.75
                         spacing: dial.size * 0.014   // proportionnel, comme l'écart nom / décompte
-                        opacity: 1 - dial.slide
-                        scale: 1 - dial.slide * 0.3
-                        transform: Translate { y: dial.slide * dial.cdDy * 0.7 }
-                        visible: win.phase !== "done"
-
+                        opacity: 0
                         Label {
                             id: nextLine
                             Layout.alignment: Qt.AlignHCenter
-                            Layout.maximumWidth: parent.width
-                            elide: Text.ElideRight
-                            text: win.nextText()
-                            color: win.mix(theme.text, theme.bg, 0.5)
+                            text: "Étape"
                             font.pixelSize: Math.max(11, dial.size * 0.04)
                             font.weight: Font.DemiBold
                         }
                         Label {
                             id: nextDur
                             Layout.alignment: Qt.AlignHCenter
-                            visible: text !== ""
-                            text: win.nextDuration()
-                            // Toujours le gris du décompte en pause, que ça tourne ou non.
-                            color: win.mix(theme.text, theme.bg, 0.5)
+                            text: "0:00"
                             font.pixelSize: Math.max(13, dial.size * 0.065)
                             font.weight: Font.Light
                             font.features: { "tnum": 1 }
@@ -1349,7 +1497,7 @@ ApplicationWindow {
                     property bool onRing: false
                     property real lastF: 0
                     property real hoverF: 0     // position du curseur sur l'anneau
-                    cursorShape: onRing || pressed ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    cursorShape: onRing || pressed || stepRing.hoverPos >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
                     function polar(mx, my) {
                         const dx = mx - width / 2, dy = my - height / 2
                         let a = Math.atan2(dx, -dy) / (2 * Math.PI)   // 0 en haut, sens horaire
@@ -1361,10 +1509,15 @@ ApplicationWindow {
                     }
                     function hit(mx, my) {
                         const d = polar(mx, my).d
+                        if (stepRing.visible && d < stepRing.bound)
+                            return false    // zone de l'anneau fin
                         return Math.abs(d - dial.radius) <= dial.stroke * 1.2
                     }
                     onPositionChanged: (mouse) => {
                         onRing = hit(mouse.x, mouse.y)
+                        // Cette zone est au-dessus de l'anneau fin : elle relaie
+                        // le survol (sinon il ne lui parvient pas toujours).
+                        stepRing.hoverPos = pressed ? -1 : stepArea.posAt(mouse.x, mouse.y)
                         if (!pressed) {
                             hoverF = polar(mouse.x, mouse.y).f
                             return
@@ -1386,7 +1539,7 @@ ApplicationWindow {
                     }
                     onReleased: win.endSeek()
                     onCanceled: win.endSeek()
-                    onExited: onRing = false
+                    onExited: { onRing = false; stepRing.hoverPos = -1 }
                 }
                 // Bips, voix et paramètres : pictos en haut, alignés à droite
                 // sur la barre
@@ -1578,37 +1731,30 @@ ApplicationWindow {
                                 radius: height / 2
                                 // (un peu plus marqué que la piste des anneaux : sur
                                 // un fond d'image, les pastilles à venir se voient)
-                                color: win.mix(theme.track, theme.muted, 0.3)
+                                // La pastille en cours est plus marquée (gris foncé) ;
+                                // les autres, passées ou à venir, restent claires.
+                                readonly property bool current: win.phase === "run"
+                                    && win.elapsedMs >= modelData.start && win.elapsedMs < modelData.start + modelData.ms
+                                color: current ? win.mix(theme.track, theme.muted, hovered ? 1 : 0.9)
+                                               : win.mix(theme.track, theme.muted, hovered ? 0.6 : 0.3)
+                                // Survol : la pastille se marque, pour montrer qu'on peut cliquer
+                                readonly property bool hovered: totalBar.hoverIdx === index
+                                Behavior on color { ColorAnimation { duration: 120 } }
                                 readonly property real done: Math.max(0, Math.min(1, (win.elapsedMs - modelData.start) / modelData.ms))
-                                // Survol : après le saut, les pastilles avant
-                                // celle visée sont pleines, les autres vides.
-                                // Le plein s'arrête au plus court des deux ;
-                                // l'écart, qui changerait, est en teinte
-                                // intermédiaire (ajouté ou retiré).
-                                readonly property bool preview: totalBar.hoverIdx >= 0
-                                readonly property real target: index < totalBar.hoverIdx ? 1 : 0
-                                readonly property real lo: preview ? Math.min(done, target) : done
-                                readonly property real hi: preview ? Math.max(done, target) : done
                                 // Remplissage : bord droit droit, rogné aux
                                 // bouts arrondis de la pastille (masque)
                                 Item {
                                     anchors.fill: parent
-                                    visible: parent.hi > 0
+                                    visible: parent.current && parent.done > 0
                                     layer.enabled: true
                                     layer.effect: MultiEffect {
                                         maskEnabled: true
                                         maskSource: pillMask
                                     }
                                     Rectangle {
-                                        x: parent.width * pill.lo
                                         height: parent.height
-                                        width: parent.width * (pill.hi - pill.lo)
-                                        color: win.mix(theme.muted, theme.track, 0.5)
-                                    }
-                                    Rectangle {
-                                        height: parent.height
-                                        width: parent.width * pill.lo
-                                        color: theme.muted   // discret : ne concurrence pas le grand anneau
+                                        width: parent.width * pill.done
+                                        color: win.mix(theme.muted, theme.text, 0.6)
                                     }
                                 }
                                 // Cliquer : aller au début de cette répétition.
@@ -1663,9 +1809,11 @@ ApplicationWindow {
                         }
                     }
 
-                    ToolTip.visible: totalHover.hovered
-                    ToolTip.text: "Temps restant de la séance ; une pastille par répétition (clic : y aller)"
-                    ToolTip.delay: 600
+                    Tip {
+                        visible: totalHover.hovered
+                        text: "Temps restant de la séance ; une pastille par répétition (clic : y aller)"
+                        delay: 600
+                    }
                     HoverHandler { id: totalHover }
                 }
 
@@ -1683,8 +1831,10 @@ ApplicationWindow {
                         enabled: win.phase !== "idle"
                         focusPolicy: Qt.NoFocus
                         onClicked: win.reset()
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Remettre à zéro (R)"
+                        Tip {
+                            visible: parent.hovered
+                            text: "Remettre à zéro (R)"
+                        }
                         background: Rectangle {
                             radius: width / 2
                             color: resetBtn.down ? Qt.lighter(theme.surface, 1.4)
@@ -1717,9 +1867,11 @@ ApplicationWindow {
                         implicitWidth: 80; implicitHeight: 80
                         focusPolicy: Qt.NoFocus
                         onClicked: win.toggle()
-                        ToolTip.visible: hovered
-                        ToolTip.text: win.running ? "Pause (Espace)"
-                                    : win.phase === "done" ? "Recommencer (Espace)" : "Démarrer (Espace)"
+                        Tip {
+                            visible: parent.hovered
+                            text: win.running ? "Pause (Espace)"
+                            : win.phase === "done" ? "Recommencer (Espace)" : "Démarrer (Espace)"
+                        }
                         background: Rectangle {
                             radius: width / 2
                             color: playBtn.down ? Qt.darker(win.phaseColor, 1.25)
@@ -1757,8 +1909,10 @@ ApplicationWindow {
                         enabled: win.totalMs > 0
                         focusPolicy: Qt.NoFocus
                         onClicked: win.skip()
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Étape suivante (N)"
+                        Tip {
+                            visible: parent.hovered
+                            text: "Étape suivante (N)"
+                        }
                         background: Rectangle {
                             radius: width / 2
                             color: nextBtn.down ? Qt.lighter(theme.surface, 1.4)
@@ -1803,15 +1957,15 @@ ApplicationWindow {
                 id: sessionHeader
                 Layout.fillWidth: true
                 spacing: 4
-                // Nom de la séance ; dessous, en petit : durée totale. Le nom
+                // Nom de la séance, suivi de sa durée totale. Le nom
                 // est centré sur la hauteur des boutons.
-                ColumnLayout {
+                RowLayout {
                     id: sessionTitleCol
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
                     Layout.leftMargin: 8
-                    Layout.topMargin: Math.max(0, (36 - sessionTitle.height) / 2)
-                    spacing: 0
+                    Layout.topMargin: Math.max(0, (36 - sessionTitleCol.implicitHeight) / 2)
+                    spacing: 10
                     Label {
                         id: sessionTitle
                         Layout.fillWidth: true
@@ -1824,12 +1978,22 @@ ApplicationWindow {
                         maximumLineCount: 2
                         elide: Text.ElideRight
                     }
-                    // Durée totale
-                    Label {
-                        text: "Durée " + win.fmt(win.totalMs)
-                        color: theme.text
-                        font.pixelSize: 15
-                        font.features: { "tnum": 1 }
+                    // Durée totale : étiquette, à la suite du titre
+                    Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: totalTagLabel.implicitWidth + 16
+                        implicitHeight: 22
+                        radius: 11
+                        color: Qt.alpha(theme.text, 0.09)
+                        Label {
+                            id: totalTagLabel
+                            anchors.centerIn: parent
+                            text: win.fmt(win.totalMs)
+                            color: theme.text
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            font.features: { "tnum": 1 }
+                        }
                     }
                 }
                 // Ouvrir (dossier) et enregistrer (disquette) : pictos
@@ -1931,20 +2095,16 @@ ApplicationWindow {
                             required property int prep
                             required property var steps
                             Layout.fillWidth: true
-                            spacing: 0
+                            spacing: 4
 
                             // En-tête du bloc : nom et nombre de répétitions.
                             // Clic : édition du bloc.
                             Rectangle {
                                 Layout.fillWidth: true
                                 // Nom long : sur deux lignes (voir blockName)
-                                implicitHeight: Math.max(36, blockName.implicitHeight + 14)
-                                radius: 6
-                                // Préparation en cours : l'en-tête prend sa couleur
-                                color: win.phase === "run" && win.block === blockItem.index
-                                       && win.seq[win.seqPos] === -1
-                                       ? Qt.alpha(win.colorOf("prep"), 0.12)
-                                       : headMouse.containsMouse ? theme.hover : "transparent"
+                                implicitHeight: Math.max(34, blockName.implicitHeight + 14)
+                                radius: 8
+                                color: headMouse.containsMouse ? theme.line : "transparent"
                                 MouseArea {
                                     id: headMouse
                                     anchors.fill: parent
@@ -1969,19 +2129,21 @@ ApplicationWindow {
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
-                                    // Préparation du bloc (une fois, avant la 1re répétition)
+                                    // Durée du bloc : étiquette
                                     Rectangle {
-                                        visible: blockItem.prep > 0
-                                        width: 8; height: 8; radius: 4
-                                        color: win.colorOf("prep")
-                                    }
-                                    Label {
-                                        visible: blockItem.prep > 0
-                                        text: win.fmt(blockItem.prep * 1000)
-                                        color: theme.muted
-                                        font.pixelSize: 13
-                                        font.features: { "tnum": 1 }
-                                        Layout.rightMargin: 6
+                                        implicitWidth: blockTagLabel.implicitWidth + 12
+                                        implicitHeight: 20
+                                        radius: 10
+                                        color: Qt.alpha(theme.text, 0.09)
+                                        Label {
+                                            id: blockTagLabel
+                                            anchors.centerIn: parent
+                                            text: { win.editsVersion; return win.fmt(win.blockDurationMs(blockItem.index)) }
+                                            color: theme.muted
+                                            font.pixelSize: 12
+                                            font.weight: Font.DemiBold
+                                            font.features: { "tnum": 1 }
+                                        }
                                     }
                                     Label {
                                         text: "× " + blockItem.rounds
@@ -1993,11 +2155,58 @@ ApplicationWindow {
                                 }
                             }
 
+                            // Préparation du bloc (une fois, avant la 1re répétition),
+                            // posée sous le titre comme une étape. Clic : édition du bloc.
+                            Rectangle {
+                                id: prepRow
+                                visible: blockItem.prep > 0
+                                Layout.fillWidth: true
+                                implicitHeight: visible ? 34 : 0
+                                radius: 8
+                                color: win.phase === "run" && win.block === blockItem.index
+                                       && win.seq[win.seqPos] === -1
+                                       ? Qt.alpha(win.colorOf("prep"), 0.12)
+                                       : prepMouse.containsMouse ? theme.line : "transparent"
+                                MouseArea {
+                                    id: prepMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: blockEditor.openEdit(blockItem.index)
+                                }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.rightMargin: 8
+                                    spacing: 10
+                                    Item { Layout.preferredWidth: 24 }
+                                    Rectangle {
+                                        width: 10; height: 10; radius: 5
+                                        color: win.colorOf("prep")
+                                    }
+                                    Label {
+                                        text: win.typeName("prep")
+                                        color: theme.text
+                                        font.pixelSize: 15
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
+                                    Label {
+                                        text: win.fmt(blockItem.prep * 1000)
+                                        color: theme.text
+                                        font.pixelSize: 15
+                                        font.features: { "tnum": 1 }
+                                        Layout.preferredWidth: 52
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+                                }
+                            }
+
                             ListView {
                                 id: stepList
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: contentHeight
                                 interactive: false
+                                spacing: 4
                                 model: blockItem.steps
                                 moveDisplaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
                                 displaced: Transition { NumberAnimation { property: "y"; duration: 140; easing.type: Easing.OutQuad } }
@@ -2009,12 +2218,13 @@ ApplicationWindow {
                             }
 
                             FlatButton {
-                                Layout.topMargin: 2
                                 Layout.fillWidth: true
-                                implicitHeight: 40
+                                implicitHeight: 34
                                 leftPadding: 33          // « + » dans la colonne des pastilles
                                 textAlign: Text.AlignLeft
                                 text: "+   Ajouter une étape"
+                                ghost: true
+                                textSize: 15
                                 tint: theme.muted
                                 enabled: !win.sessionActive
                                 onClicked: editor.openNew(blockItem.index)
@@ -2024,10 +2234,13 @@ ApplicationWindow {
 
                     FlatButton {
                         Layout.fillWidth: true
-                        implicitHeight: 40
+                        implicitHeight: 34
                         leftPadding: 8
                         textAlign: Text.AlignLeft
                         text: "+   Ajouter un bloc"
+                        ghost: true
+                        textSize: 15
+                        tint: theme.muted
                         enabled: !win.sessionActive
                         onClicked: blockEditor.openNew()
                     }
@@ -2049,7 +2262,7 @@ ApplicationWindow {
         property ListView list
 
         width: list ? list.width : 0
-        height: 38
+        height: 34
 
         // Étape en cours de lecture
         readonly property bool current: win.phase === "run" && win.block === blockIndex
@@ -2058,10 +2271,10 @@ ApplicationWindow {
         Rectangle {
             id: row
             anchors.fill: parent
-            radius: 6
-            color: rowMouse.dragging ? theme.surface
+            radius: 8
+            color: rowMouse.dragging ? theme.track
                  : wrapper.current ? Qt.alpha(win.colorOf(wrapper.type), 0.12)
-                 : rowMouse.containsMouse ? theme.hover : "transparent"
+                 : rowMouse.containsMouse ? theme.line : "transparent"
 
             MouseArea {
                 id: rowMouse
@@ -2086,7 +2299,7 @@ ApplicationWindow {
                         return
                     dragging = true
                     const p = mapToItem(wrapper.list.contentItem, mouse.x, mouse.y)
-                    const to = Math.max(0, Math.min(wrapper.stepModel.count - 1, Math.floor(p.y / wrapper.height)))
+                    const to = Math.max(0, Math.min(wrapper.stepModel.count - 1, Math.floor(p.y / (wrapper.height + wrapper.list.spacing))))
                     if (to !== wrapper.index)
                         wrapper.stepModel.move(wrapper.index, to, 1)
                 }
@@ -2098,9 +2311,11 @@ ApplicationWindow {
                     dragging = false
                 }
                 onCanceled: dragging = false
-                ToolTip.visible: containsMouse && !pressed
-                ToolTip.delay: 1200
-                ToolTip.text: "Clic pour modifier, glisser pour déplacer"
+                Tip {
+                    visible: parent.containsMouse && !parent.pressed
+                    delay: 1200
+                    text: "Clic pour modifier, glisser pour déplacer"
+                }
             }
 
             RowLayout {
@@ -2161,9 +2376,11 @@ ApplicationWindow {
         padding: 0
         focusPolicy: Qt.NoFocus
         onClicked: flipped()
-        ToolTip.visible: hovered
-        ToolTip.text: tip
-        ToolTip.delay: 400
+        Tip {
+            visible: parent.hovered
+            text: tip
+            delay: 400
+        }
         background: Rectangle {
             radius: width / 2
             color: it.down ? theme.track : it.hovered ? theme.hover : "transparent"
@@ -2187,24 +2404,89 @@ ApplicationWindow {
         property color tint: theme.text
         property bool primary: false
         property int textAlign: Text.AlignHCenter
+        property int textSize: 14
+        property bool ghost: false
         flat: true
         focusPolicy: Qt.NoFocus
-        implicitHeight: 36
+        implicitHeight: 40
         leftPadding: 14
         rightPadding: 14
         contentItem: Label {
             text: fb.text
             color: fb.primary ? theme.onAccent : fb.tint
             opacity: fb.enabled ? 1 : 0.4
-            font.pixelSize: 14
+            font.pixelSize: fb.textSize
             font.weight: fb.primary ? Font.DemiBold : Font.Normal
             horizontalAlignment: fb.textAlign
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
-            radius: 6
+            radius: 8
             color: fb.primary ? (fb.down ? Qt.darker(theme.accent, 1.2) : fb.hovered ? Qt.lighter(theme.accent, 1.1) : theme.accent)
-                 : fb.down ? theme.track : fb.hovered ? theme.hover : "transparent"
+                 : fb.down ? theme.track : fb.ghost ? (fb.hovered ? theme.line : "transparent")
+                 : fb.hovered ? theme.track : theme.line
+        }
+    }
+
+    // Infobulle arrondie comme les autres composants.
+    component Tip: ToolTip {
+        id: tp
+        padding: 8
+        contentItem: Label { text: tp.text; color: theme.text; font.pixelSize: 13; wrapMode: Text.Wrap }
+        background: Rectangle { radius: 8; color: theme.surface; border.width: 1; border.color: theme.line }
+    }
+
+    // Champ texte sans cadre : même fond arrondi que les autres contrôles,
+    // un liseré d'accent discret au focus.
+    component FlatField: TextField {
+        id: ff
+        color: theme.text
+        placeholderTextColor: theme.muted
+        selectionColor: theme.accent
+        selectedTextColor: theme.onAccent
+        implicitHeight: 40
+        leftPadding: 12
+        rightPadding: 12
+        topPadding: 0
+        bottomPadding: 0
+        verticalAlignment: TextInput.AlignVCenter
+        background: Rectangle {
+            radius: 8
+            color: theme.line
+            border.width: ff.activeFocus ? 1.5 : 0
+            border.color: Qt.alpha(theme.accent, 0.6)
+        }
+    }
+
+    // Champ numérique sans cadre : fond teinté arrondi, +/- discrets.
+    component FlatSpin: SpinBox {
+        id: fs
+        implicitHeight: 40
+        leftPadding: 40
+        rightPadding: 40
+        background: Rectangle { radius: 8; color: theme.line; border.width: fs.activeFocus ? 1.5 : 0; border.color: Qt.alpha(theme.accent, 0.6) }
+        contentItem: TextInput {
+            text: fs.displayText
+            font: fs.font
+            color: theme.text
+            selectionColor: theme.accent
+            selectedTextColor: theme.onAccent
+            horizontalAlignment: Qt.AlignHCenter
+            verticalAlignment: Qt.AlignVCenter
+            readOnly: !fs.editable
+            validator: fs.validator
+            inputMethodHints: Qt.ImhFormattedNumbersOnly
+        }
+        up.indicator: Rectangle {
+            x: fs.width - width - 3
+            y: 3; height: fs.height - 6; width: 34; radius: 8
+            color: fs.up.pressed ? theme.track : fs.up.hovered ? theme.bg : "transparent"
+            Label { anchors.centerIn: parent; text: "+"; font.pixelSize: 18; color: theme.text; opacity: fs.enabled ? 1 : 0.4 }
+        }
+        down.indicator: Rectangle {
+            x: 3; y: 3; height: fs.height - 6; width: 34; radius: 8
+            color: fs.down.pressed ? theme.track : fs.down.hovered ? theme.bg : "transparent"
+            Label { anchors.centerIn: parent; text: "−"; font.pixelSize: 18; color: theme.text; opacity: fs.enabled ? 1 : 0.4 }
         }
     }
 
@@ -2310,9 +2592,10 @@ ApplicationWindow {
             }
 
             FieldLabel { text: "Libellé" }
-            TextField {
+            FlatField {
                 id: labelField
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 placeholderText: win.typeName(editor.draftType)
                 font.pixelSize: 15
                 selectByMouse: true
@@ -2320,6 +2603,7 @@ ApplicationWindow {
             }
 
             FieldLabel { text: "Type" }
+            // Sélecteur de type : boutons directement sur le fond.
             GridLayout {
                 Layout.fillWidth: true
                 columns: 2
@@ -2332,26 +2616,26 @@ ApplicationWindow {
                         required property var modelData
                         readonly property bool selected: editor.draftType === modelData.key
                         Layout.fillWidth: true
-                        implicitHeight: 38
+                        Layout.preferredWidth: 0
+                        implicitHeight: 40
+                        leftPadding: 14
                         focusPolicy: Qt.NoFocus
                         onClicked: editor.draftType = modelData.key
                         contentItem: RowLayout {
                             spacing: 8
-                            Item { Layout.fillWidth: true }
                             Rectangle { width: 10; height: 10; radius: 5; color: win.colorOf(typeBtn.modelData.key) }
                             Label {
                                 text: typeBtn.modelData.name
-                                color: theme.text
+                                color: typeBtn.selected ? theme.text : theme.muted
                                 font.pixelSize: 14
+                                font.weight: typeBtn.selected ? Font.DemiBold : Font.Normal
                             }
                             Item { Layout.fillWidth: true }
                         }
                         background: Rectangle {
-                            radius: 6
-                            color: typeBtn.selected ? Qt.alpha(win.colorOf(typeBtn.modelData.key), 0.18)
-                                 : typeBtn.hovered ? theme.hover : theme.bg
-                            border.width: typeBtn.selected ? 1.5 : 0
-                            border.color: win.colorOf(typeBtn.modelData.key)
+                            radius: 8
+                            color: typeBtn.selected ? theme.bg
+                                 : typeBtn.hovered ? theme.track : theme.line
                         }
                     }
                 }
@@ -2360,7 +2644,7 @@ ApplicationWindow {
             FieldLabel { text: "Durée" }
             RowLayout {
                 spacing: 10
-                SpinBox {
+                FlatSpin {
                     id: durationSpin
                     from: 0
                     to: 60 * 60
@@ -2384,7 +2668,8 @@ ApplicationWindow {
                     Keys.onEnterPressed: editor.save()
                 }
                 Label {
-                    text: durationSpin.value === 0 ? "étape sautée" : "m:ss"
+                    visible: durationSpin.value === 0
+                    text: "étape sautée"
                     color: theme.muted
                     font.pixelSize: 13
                 }
@@ -2458,57 +2743,63 @@ ApplicationWindow {
             }
 
             FieldLabel { text: "Nom" }
-            TextField {
+            FlatField {
                 id: nameField
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 placeholderText: "Bloc " + (blockEditor.editIndex < 0 ? blockModel.count + 1 : blockEditor.editIndex + 1)
                 font.pixelSize: 15
                 selectByMouse: true
                 onAccepted: blockEditor.save()
             }
 
-            FieldLabel { text: "Répétitions" }
             RowLayout {
-                spacing: 10
-                SpinBox {
-                    id: roundsSpin
-                    from: 1
-                    to: 99
-                    editable: true
-                    implicitWidth: 150
-                    font.pixelSize: 15
-                    validator: RegularExpressionValidator { regularExpression: /^\d{1,2}$/ }
-                    function commit() {
-                        if (contentItem && contentItem.text !== undefined)
-                            value = Math.max(1, valueFromText(contentItem.text, locale))
+                Layout.fillWidth: true
+                spacing: 16
+                ColumnLayout {
+                    spacing: 14
+                    FieldLabel { text: "Répétitions" }
+                    FlatSpin {
+                        id: roundsSpin
+                        from: 1
+                        to: 99
+                        editable: true
+                        implicitWidth: 150
+                        font.pixelSize: 15
+                        validator: RegularExpressionValidator { regularExpression: /^\d{1,2}$/ }
+                        function commit() {
+                            if (contentItem && contentItem.text !== undefined)
+                                value = Math.max(1, valueFromText(contentItem.text, locale))
+                        }
+                        Keys.onReturnPressed: blockEditor.save()
+                        Keys.onEnterPressed: blockEditor.save()
                     }
-                    Keys.onReturnPressed: blockEditor.save()
-                    Keys.onEnterPressed: blockEditor.save()
                 }
-            }
-
-            FieldLabel { text: "Préparation initiale (secondes, 0 : aucune)" }
-            RowLayout {
-                spacing: 10
-                SpinBox {
-                    id: prepSpin
-                    from: 0
-                    to: 999
-                    editable: true
-                    implicitWidth: 150
-                    font.pixelSize: 15
-                    validator: RegularExpressionValidator { regularExpression: /^\d{1,3}$/ }
-                    function commit() {
-                        if (contentItem && contentItem.text !== undefined)
-                            value = Math.max(0, valueFromText(contentItem.text, locale))
+                ColumnLayout {
+                    spacing: 14
+                    FieldLabel { text: "Préparation" }
+                    FlatSpin {
+                        id: prepSpin
+                        from: 0
+                        to: 60 * 60
+                        stepSize: 5
+                        editable: true
+                        implicitWidth: 150
+                        font.pixelSize: 15
+                        font.features: { "tnum": 1 }
+                        textFromValue: (v) => win.fmt(v * 1000)
+                        valueFromText: (t) => {
+                            const parts = t.split(":").map(x => parseInt(x, 10) || 0)
+                            return parts.length > 1 ? parts[0] * 60 + parts[1] : parts[0]
+                        }
+                        validator: RegularExpressionValidator { regularExpression: /^\d{1,2}(:\d{0,2})?$/ }
+                        function commit() {
+                            if (contentItem && contentItem.text !== undefined)
+                                value = Math.max(0, valueFromText(contentItem.text, locale))
+                        }
+                        Keys.onReturnPressed: blockEditor.save()
+                        Keys.onEnterPressed: blockEditor.save()
                     }
-                    Keys.onReturnPressed: blockEditor.save()
-                    Keys.onEnterPressed: blockEditor.save()
-                }
-                Label {
-                    text: "jouée une fois, avant la 1re répétition"
-                    color: theme.muted
-                    font.pixelSize: 13
                 }
             }
 
@@ -2558,9 +2849,10 @@ ApplicationWindow {
             }
 
             FieldLabel { text: "Nom" }
-            TextField {
+            FlatField {
                 id: sessionNameField
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0
                 placeholderText: "Séance du mardi"
                 font.pixelSize: 15
                 selectByMouse: true
@@ -2620,6 +2912,7 @@ ApplicationWindow {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: win.library
+                spacing: 4
                 ScrollBar.vertical: ScrollBar { policy: libraryList.contentHeight > libraryList.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
                 delegate: Rectangle {
@@ -2630,8 +2923,8 @@ ApplicationWindow {
                     readonly property bool confirming: openDialog.confirmIndex === index
                     width: libraryList.width
                     height: 48
-                    radius: 6
-                    color: libMouse.containsMouse ? theme.hover : "transparent"
+                    radius: 8
+                    color: libMouse.containsMouse ? theme.line : "transparent"
 
                     MouseArea {
                         id: libMouse
@@ -2669,9 +2962,11 @@ ApplicationWindow {
                             implicitWidth: libRow.confirming ? implicitContentWidth + 20 : 32
                             text: libRow.confirming ? "Supprimer" : "×"
                             tint: libRow.confirming ? theme.danger : theme.muted
-                            ToolTip.visible: hovered && !libRow.confirming
-                            ToolTip.delay: 600
-                            ToolTip.text: "Retirer de la liste"
+                            Tip {
+                                visible: parent.hovered && !libRow.confirming
+                                delay: 600
+                                text: "Retirer de la liste"
+                            }
                             onClicked: {
                                 if (libRow.confirming) {
                                     openDialog.confirmIndex = -1

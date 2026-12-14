@@ -11,8 +11,9 @@ début de chaque phase.
   étape » et « Ajouter un bloc » en créent ; une étape se déplace dans son
   bloc en glissant sa ligne.
 - Étape : libellé, type (préparation, travail, transition, récupération),
-  durée. La couleur (pastille devant le libellé) et le son dépendent du type. La préparation n'est jouée
-  qu'à la première répétition de son bloc ; la séance s'arrête sur son
+  durée. La couleur (pastille devant le libellé) et le son dépendent du type. Une étape de préparation de la
+  liste est jouée à chaque répétition (à la différence de la préparation
+  initiale du bloc) ; la séance s'arrête sur son
   dernier temps de travail. Une étape à 0:00 est sautée.
 - Séances enregistrées : l'enregistrement (picto disquette) garde la
   séance affichée sous un nom (un nom déjà pris la remplace, après
