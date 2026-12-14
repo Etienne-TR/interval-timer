@@ -99,8 +99,8 @@ ApplicationWindow {
         id: settings
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/interval-timer.ini"
         property string blocks: ""     // blocs de la séance, en JSON
-        property string sessionName: "" // nom de la séance (si enregistrée)
-        property string library: ""    // séances enregistrées : [{ name, blocks }], en JSON
+        property string savedBlocks: "" // blocs gardés : [{ name, rounds, prep, steps }], en JSON
+        property string library: ""    // anciennes séances enregistrées, lues une fois
         property bool voice: true      // annonces vocales
         property bool sounds: true     // bips de début d'étape et de fin
         // Couleurs de type choisies ("" : couleur par défaut)
@@ -213,54 +213,100 @@ ApplicationWindow {
         return list
     }
 
-    // ---- Séances enregistrées --------------------------------------------
-    // Bibliothèque de séances nommées. La séance affichée garde son nom ;
-    // ses modifications ne touchent la copie enregistrée qu'à
-    // « Enregistrer ».
-    property var library: []
-    function loadLibrary() {
-        let list = []
-        try { list = JSON.parse(settings.library) } catch (e) { }
-        library = (Array.isArray(list) ? list : [])
-            .filter(x => x && Array.isArray(x.blocks) && x.blocks.length > 0)
-            .map(x => ({ name: String(x.name ?? "").trim() || "Séance", blocks: x.blocks.map(migrateBlock) }))
+    // ---- Blocs gardés ------------------------------------------------------
+    // Bibliothèque de blocs, un par nom. Un bloc gardé suit les
+    // modifications faites à ce bloc dans la séance.
+    property var savedBlocks: []
+    function loadSavedBlocks() {
+        let list = null
+        try { list = JSON.parse(settings.savedBlocks) } catch (e) { }
+        if (Array.isArray(list))
+            savedBlocks = list
+        else
+            storeSavedBlocks(blocksFromSessions())
     }
-    function storeLibrary(list) {
+    // Reprise des séances enregistrées : leurs blocs, sans les doublons.
+    function blocksFromSessions() {
+        let sessions = []
+        try { sessions = JSON.parse(settings.library) } catch (e) { }
+        const out = []
+        for (const x of (Array.isArray(sessions) ? sessions : [])) {
+            const blocks = x && Array.isArray(x.blocks) ? x.blocks : []
+            blocks.forEach((raw, i) => {
+                const b = migrateBlock(raw)
+                const own = String(b.name ?? "").trim()
+                const base = own !== "" ? own : String(x.name ?? "Séance").trim() + " " + (i + 1)
+                const entry = blockEntry(base, b.rounds, b.prep, b.steps)
+                const same = e => JSON.stringify([e.rounds, e.prep, e.steps])
+                                  === JSON.stringify([entry.rounds, entry.prep, entry.steps])
+                let n = 1, j
+                while ((j = out.findIndex(e => e.name.toLowerCase() === entry.name.toLowerCase())) >= 0
+                       && !same(out[j]))
+                    entry.name = base + " (" + (++n) + ")"
+                if (j < 0) out.push(entry)
+            })
+        }
+        return out
+    }
+    function blockEntry(name, rounds, prep, steps) {
+        return { name: name, rounds: Math.max(1, Math.min(99, Number(rounds) || 1)),
+                 prep: Number(prep) || 0, steps: steps.map(cleanStep) }
+    }
+    function storeSavedBlocks(list) {
         list.sort((a, b) => a.name.localeCompare(b.name))
-        library = list
-        settings.library = JSON.stringify(list)
+        savedBlocks = list
+        settings.savedBlocks = JSON.stringify(list)
     }
-    function findSession(name) {
+    function findSavedBlock(name) {
         const k = name.trim().toLowerCase()
-        return library.findIndex(x => x.name.toLowerCase() === k)
+        return savedBlocks.findIndex(x => x.name.toLowerCase() === k)
     }
-    function saveSession(name) {
-        name = name.trim()
-        const list = library.slice()
-        const i = findSession(name)
-        const entry = { name: name, blocks: blocksList() }
+    // Met le bloc sous son nom ; « oldName » : son nom précédent, retiré.
+    function keepBlock(entry, oldName) {
+        const list = savedBlocks.slice()
+        const old = findSavedBlock(oldName)
+        if (old >= 0) list.splice(old, 1)
+        const k = entry.name.toLowerCase()
+        const i = list.findIndex(x => x.name.toLowerCase() === k)
         if (i >= 0) list[i] = entry
         else list.push(entry)
-        storeLibrary(list)
-        settings.sessionName = name
+        storeSavedBlocks(list)
     }
-    function openSession(i) {
-        reset()
-        setBlocks(JSON.parse(JSON.stringify(library[i].blocks)))
-        settings.sessionName = library[i].name
-        edited()
+    // Reporte dans la bibliothèque les blocs gardés qui viennent de changer
+    // (par rapport à la séance enregistrée juste avant). Un bloc qui
+    // arrive dans la séance ne remplace rien.
+    function syncSavedBlocks() {
+        let before = []
+        try { before = JSON.parse(settings.blocks) } catch (e) { }
+        const after = blocksList()
+        const was = before.map(x => JSON.stringify(x)), is = after.map(x => JSON.stringify(x))
+        for (const b of after) {
+            // Modifié : nouveau contenu, à la place d'une version disparue
+            if (b.name !== "" && findSavedBlock(b.name) >= 0 && !was.includes(JSON.stringify(b))
+                && before.some(a => a.name === b.name && !is.includes(JSON.stringify(a))))
+                keepBlock(b, b.name)
+        }
     }
-    function deleteSession(i) {
-        const list = library.slice()
+    // Nom libre dans la bibliothèque, à partir de « base ».
+    function freeBlockName(base) {
+        let name = base, n = 1
+        while (findSavedBlock(name) >= 0)
+            name = base + " " + (++n)
+        return name
+    }
+    function forgetBlock(i) {
+        const list = savedBlocks.slice()
         list.splice(i, 1)
-        storeLibrary(list)
+        storeSavedBlocks(list)
     }
-    // Séance affichée identique à sa copie enregistrée ?
-    readonly property bool sessionSaved: {
-        editsVersion; library
-        const i = findSession(settings.sessionName)
-        return settings.sessionName !== "" && i >= 0
-            && JSON.stringify(library[i].blocks) === settings.blocks
+    // Ajoute à la séance une copie des blocs gardés, dans l'ordre donné.
+    function addSavedBlocks(names) {
+        for (const name of names) {
+            const i = findSavedBlock(name)
+            if (i >= 0)
+                blockModel.append(JSON.parse(JSON.stringify(savedBlocks[i])))
+        }
+        edited()
     }
     // Durée totale d'une liste de blocs (texte), sans toucher au modèle.
     function blocksDurationText(list) {
@@ -273,7 +319,7 @@ ApplicationWindow {
             for (const s of steps)
                 sec += s.seconds * n
         }
-        return "≈ " + fmt(sec * 1000)
+        return fmt(sec * 1000)
     }
 
     // Durée d'un bloc (préparation + répétitions), en ms.
@@ -293,6 +339,7 @@ ApplicationWindow {
     // À appeler après chaque modification des blocs ou des étapes.
     property int editsVersion: 0    // fait recalculer le temps total
     function edited() {
+        syncSavedBlocks()
         saveBlocks()
         editsVersion++
         if (phase === "idle")
@@ -300,7 +347,7 @@ ApplicationWindow {
         voicePrepare.restart()
     }
 
-    Component.onCompleted: { loadLibrary(); loadBlocks(); editsVersion++; reset(); voicePrepare.restart() }
+    Component.onCompleted: { loadSavedBlocks(); loadBlocks(); editsVersion++; reset(); voicePrepare.restart() }
 
     // ---- Déroulement -------------------------------------------------------
     // phase : "idle" (prêt), "run" (séance en cours, en marche ou en pause)
@@ -1198,10 +1245,16 @@ ApplicationWindow {
                         cursorShape: stepRing.hoverPos >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
                         onPositionChanged: (mouse) => stepRing.hoverPos = posAt(mouse.x, mouse.y)
                         onExited: stepRing.hoverPos = -1
+                        // Au relâché, sur l'étape pressée seulement
+                        property int pressedPos: -1
                         onPressed: (mouse) => {
-                            const p = posAt(mouse.x, mouse.y)
-                            if (p < 0) { mouse.accepted = false; return }
-                            win.goToStep(p)
+                            pressedPos = posAt(mouse.x, mouse.y)
+                            if (pressedPos < 0)
+                                mouse.accepted = false
+                        }
+                        onReleased: (mouse) => {
+                            if (posAt(mouse.x, mouse.y) === pressedPos)
+                                win.goToStep(pressedPos)
                         }
                     }
                     Repeater {
@@ -1233,7 +1286,7 @@ ApplicationWindow {
                             // arrondis de l'étape (masque, voir la couronne)
                             Item {
                                 anchors.fill: parent
-                                visible: current && win.fraction > 0
+                                visible: current && mainRing.hi > 0
                                 layer.enabled: visible
                                 layer.effect: MultiEffect {
                                     maskEnabled: true
@@ -1242,6 +1295,21 @@ ApplicationWindow {
                                 Shape {
                                     anchors.fill: parent
                                     preferredRendererType: Shape.CurveRenderer
+                                    // Survol de la couronne : le même aperçu,
+                                    // reporté sur l'étape en cours (voir mainRing)
+                                    ShapePath {
+                                        strokeColor: !mainRing.preview ? "transparent"
+                                                   : win.mix(win.colorOf(modelData.type), theme.bg, 0.5)
+                                        strokeWidth: stepRing.w
+                                        fillColor: "transparent"
+                                        capStyle: ShapePath.FlatCap
+                                        PathAngleArc {
+                                            centerX: dial.size / 2; centerY: dial.size / 2
+                                            radiusX: stepRing.r; radiusY: stepRing.r
+                                            startAngle: modelData.start + modelData.sweep * mainRing.lo
+                                            sweepAngle: modelData.sweep * (mainRing.hi - mainRing.lo)
+                                        }
+                                    }
                                     ShapePath {
                                         strokeColor: win.colorOf(modelData.type)
                                         strokeWidth: stepRing.w
@@ -1251,7 +1319,7 @@ ApplicationWindow {
                                             centerX: dial.size / 2; centerY: dial.size / 2
                                             radiusX: stepRing.r; radiusY: stepRing.r
                                             startAngle: modelData.start
-                                            sweepAngle: modelData.sweep * win.fraction
+                                            sweepAngle: modelData.sweep * mainRing.lo
                                         }
                                     }
                                 }
@@ -1981,13 +2049,13 @@ ApplicationWindow {
             Layout.alignment: Qt.AlignTop
             spacing: 12
 
-            // ---- Séance : nom, ouverture, enregistrement --------------------
+            // ---- Séance : titre et durée ------------------------------------
             RowLayout {
                 id: sessionHeader
                 Layout.fillWidth: true
                 spacing: 4
-                // Nom de la séance, suivi de sa durée totale. Le nom
-                // est centré sur la hauteur des boutons.
+                // « Séance », suivi de sa durée totale, centré sur la
+                // hauteur des pictos du minuteur.
                 RowLayout {
                     id: sessionTitleCol
                     Layout.fillWidth: true
@@ -1997,15 +2065,10 @@ ApplicationWindow {
                     spacing: 10
                     Label {
                         id: sessionTitle
-                        Layout.fillWidth: true
-                        text: settings.sessionName !== "" ? settings.sessionName : "Séance sans nom"
-                        color: settings.sessionName !== "" ? theme.text : theme.muted
+                        text: "Séance"
+                        color: theme.text
                         font.pixelSize: 17
                         font.weight: Font.DemiBold
-                        // Nom long : sur deux lignes, coupé au-delà
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
                     }
                     // Durée totale : étiquette, à la suite du titre
                     Rectangle {
@@ -2024,76 +2087,7 @@ ApplicationWindow {
                             font.features: { "tnum": 1 }
                         }
                     }
-                }
-                // Ouvrir (dossier) et enregistrer (disquette) : pictos
-                IconToggle {
-                    Layout.alignment: Qt.AlignTop
-                    tip: "Ouvrir une séance"
-                    enabled: !win.sessionActive
-                    opacity: enabled ? 1 : 0.35
-                    onFlipped: openDialog.open()
-                    Shape {
-                        anchors.fill: parent
-                        preferredRendererType: Shape.CurveRenderer
-                        ShapePath {
-                            strokeColor: theme.text
-                            strokeWidth: 1.8; fillColor: "transparent"
-                            joinStyle: ShapePath.RoundJoin
-                            startX: 9; startY: 12
-                            PathLine { x: 15; y: 12 }
-                            PathLine { x: 17; y: 14 }
-                            PathLine { x: 27; y: 14 }
-                            PathLine { x: 27; y: 25 }
-                            PathLine { x: 9; y: 25 }
-                            PathLine { x: 9; y: 12 }
-                        }
-                    }
-                }
-                IconToggle {
-                    id: saveBtn
-                    // Séance modifiée depuis son enregistrement : pastille
-                    readonly property bool unsaved: settings.sessionName !== "" && !win.sessionSaved
-                    Layout.alignment: Qt.AlignTop
-                    tip: unsaved ? "Enregistrer (modifiée)" : "Enregistrer la séance"
-                    onFlipped: saveDialog.openWith(settings.sessionName)
-                    Rectangle {
-                        visible: saveBtn.unsaved
-                        x: 23; y: 6
-                        width: 9; height: 9; radius: 4.5
-                        color: theme.accent
-                        border.width: 1.5
-                        border.color: theme.bg
-                        z: 1
-                    }
-                    Shape {
-                        anchors.fill: parent
-                        preferredRendererType: Shape.CurveRenderer
-                        ShapePath {
-                            strokeColor: theme.text
-                            strokeWidth: 1.8; fillColor: "transparent"
-                            joinStyle: ShapePath.RoundJoin
-                            startX: 10; startY: 10
-                            PathLine { x: 23; y: 10 }
-                            PathLine { x: 26; y: 13 }
-                            PathLine { x: 26; y: 26 }
-                            PathLine { x: 10; y: 26 }
-                            PathLine { x: 10; y: 10 }
-                        }
-                        // Volet du haut et étiquette du bas
-                        ShapePath {
-                            strokeColor: theme.text
-                            strokeWidth: 1.8; fillColor: "transparent"
-                            joinStyle: ShapePath.RoundJoin
-                            startX: 14; startY: 10
-                            PathLine { x: 14; y: 15 }
-                            PathLine { x: 21; y: 15 }
-                            PathLine { x: 21; y: 10 }
-                            PathMove { x: 13.5; y: 26 }
-                            PathLine { x: 13.5; y: 20 }
-                            PathLine { x: 22.5; y: 20 }
-                            PathLine { x: 22.5; y: 26 }
-                        }
-                    }
+                    Item { Layout.fillWidth: true }
                 }
             }
 
@@ -2114,6 +2108,7 @@ ApplicationWindow {
                     spacing: 14
 
                     Repeater {
+                        id: blockRepeater
                         model: blockModel
 
                         delegate: ColumnLayout {
@@ -2127,19 +2122,62 @@ ApplicationWindow {
                             spacing: 4
 
                             // En-tête du bloc : nom et nombre de répétitions.
-                            // Clic : édition du bloc.
+                            // Clic : édition du bloc. Glisser : le déplacer.
                             Rectangle {
+                                id: blockHead
                                 Layout.fillWidth: true
                                 // Nom long : sur deux lignes (voir blockName)
                                 implicitHeight: Math.max(34, blockName.implicitHeight + 14)
                                 radius: 8
-                                color: headMouse.containsMouse ? theme.line : "transparent"
+                                color: headMouse.dragging ? theme.track
+                                     : headMouse.containsMouse ? theme.line : "transparent"
                                 MouseArea {
                                     id: headMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: blockEditor.openEdit(blockItem.index)
+                                    // Le bloc change de place avec son voisin
+                                    // dès que la souris atteint l'endroit où
+                                    // son en-tête irait : les blocs n'ont pas
+                                    // tous la même hauteur, pas d'aller-retour.
+                                    property bool dragging: false
+                                    property real pressY: 0
+                                    preventStealing: true
+                                    cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                    onPressed: (mouse) => {
+                                        pressY = mapToItem(null, mouse.x, mouse.y).y
+                                        dragging = false
+                                    }
+                                    onPositionChanged: (mouse) => {
+                                        if (!pressed || win.sessionActive)
+                                            return
+                                        if (!dragging && Math.abs(mapToItem(null, mouse.x, mouse.y).y - pressY) < 6)
+                                            return
+                                        dragging = true
+                                        const y = mapToItem(blocksCol, mouse.x, mouse.y).y
+                                        const i = blockItem.index
+                                        const prev = i > 0 ? blockRepeater.itemAt(i - 1) : null
+                                        const next = i < blockModel.count - 1 ? blockRepeater.itemAt(i + 1) : null
+                                        if (prev && y < prev.y + blockHead.height)
+                                            blockModel.move(i, i - 1, 1)
+                                        else if (next && y > blockItem.y + next.height + blocksCol.spacing)
+                                            blockModel.move(i, i + 1, 1)
+                                        else
+                                            return
+                                        blocksCol.ensurePolished()
+                                    }
+                                    onReleased: (mouse) => {
+                                        if (dragging)
+                                            win.edited()
+                                        else if (contains(Qt.point(mouse.x, mouse.y)))
+                                            blockEditor.openEdit(blockItem.index)
+                                        dragging = false
+                                    }
+                                    onCanceled: dragging = false
+                                    Tip {
+                                        visible: parent.containsMouse && !parent.pressed && !win.sessionActive
+                                        delay: 1200
+                                        text: "Clic pour modifier, glisser pour déplacer"
+                                    }
                                 }
                                 RowLayout {
                                     anchors.fill: parent
@@ -2266,12 +2304,12 @@ ApplicationWindow {
                         implicitHeight: 34
                         leftPadding: 8
                         textAlign: Text.AlignLeft
-                        text: "+   Ajouter un bloc"
+                        text: "+   Ajouter des blocs"
                         ghost: true
                         textSize: 15
                         tint: theme.muted
                         enabled: !win.sessionActive
-                        onClicked: blockEditor.openNew()
+                        onClicked: win.savedBlocks.length > 0 ? addDialog.open() : blockEditor.openNew()
                     }
                 }
             }
@@ -2332,10 +2370,10 @@ ApplicationWindow {
                     if (to !== wrapper.index)
                         wrapper.stepModel.move(wrapper.index, to, 1)
                 }
-                onReleased: {
+                onReleased: (mouse) => {
                     if (dragging)
                         win.edited()
-                    else
+                    else if (contains(Qt.point(mouse.x, mouse.y)))
                         editor.openEdit(wrapper.blockIndex, wrapper.index)
                     dragging = false
                 }
@@ -2442,7 +2480,7 @@ ApplicationWindow {
         rightPadding: 14
         contentItem: Label {
             text: fb.text
-            color: fb.primary ? theme.onAccent : fb.tint
+            color: fb.primary && fb.enabled ? theme.onAccent : fb.tint
             opacity: fb.enabled ? 1 : 0.4
             font.pixelSize: fb.textSize
             font.weight: fb.primary ? Font.DemiBold : Font.Normal
@@ -2451,7 +2489,7 @@ ApplicationWindow {
         }
         background: Rectangle {
             radius: 8
-            color: fb.primary ? (fb.down ? Qt.darker(theme.accent, 1.2) : fb.hovered ? Qt.lighter(theme.accent, 1.1) : theme.accent)
+            color: fb.primary && fb.enabled ? (fb.down ? Qt.darker(theme.accent, 1.2) : fb.hovered ? Qt.lighter(theme.accent, 1.1) : theme.accent)
                  : fb.down ? theme.track : fb.ghost ? (fb.hovered ? theme.line : "transparent")
                  : fb.hovered ? theme.track : theme.line
         }
@@ -2528,11 +2566,11 @@ ApplicationWindow {
         modal: true
         focus: true
         anchors.centerIn: Overlay.overlay
-        width: Math.min(win.width - 40, 400)
+        width: Math.min(win.width - 40, 480)
         padding: 20
         onAboutToShow: justOpened.restart()
         Timer { id: justOpened; interval: 500 }
-        closePolicy: Popup.CloseOnEscape | (justOpened.running ? 0 : Popup.CloseOnPressOutside)
+        closePolicy: Popup.CloseOnEscape | (justOpened.running ? 0 : Popup.CloseOnReleaseOutside)
         Overlay.modal: Rectangle { color: "#99000000" }
         background: Rectangle { radius: 12; color: theme.surface }
     }
@@ -2549,6 +2587,7 @@ ApplicationWindow {
         id: db
         property string primaryText: "Enregistrer"
         property bool canDelete: false
+        property string deleteText: "Supprimer"
         property bool primaryEnabled: true
         signal deleteClicked()
         signal cancelClicked()
@@ -2557,7 +2596,7 @@ ApplicationWindow {
         Layout.topMargin: 6
         spacing: 8
         FlatButton {
-            text: "Supprimer"
+            text: db.deleteText
             tint: theme.danger
             visible: db.canDelete
             onClicked: db.deleteClicked()
@@ -2574,9 +2613,15 @@ ApplicationWindow {
         property int blockIndex: 0
         property int editIndex: -1      // -1 : nouvelle étape
         property string draftType: "work"
+        property var original: null     // étape à l'ouverture
+        // Rien à enregistrer tant que rien ne diffère (saisie comprise)
+        readonly property bool changed: editIndex < 0 || original === null
+            || labelField.text.trim() !== original.label || draftType !== original.type
+            || durationSpin.typed !== original.seconds
 
         function openEdit(b, i) {
             const s = win.stepsOf(b).get(i)
+            original = { label: s.label, type: s.type, seconds: s.seconds }
             blockIndex = b
             editIndex = i
             labelField.text = s.label
@@ -2615,7 +2660,7 @@ ApplicationWindow {
             spacing: 14
 
             Label {
-                text: editor.editIndex < 0 ? "Nouvelle étape" : "Modifier l'étape"
+                text: editor.editIndex < 0 ? "Créer une étape" : "Modifier l'étape"
                 color: theme.text
                 font.pixelSize: 17
                 font.weight: Font.DemiBold
@@ -2689,6 +2734,8 @@ ApplicationWindow {
                         return parts.length > 1 ? parts[0] * 60 + parts[1] : parts[0]
                     }
                     validator: RegularExpressionValidator { regularExpression: /^\d{1,2}(:\d{0,2})?$/ }
+                    // Valeur affichée, saisie non confirmée comprise
+                    readonly property int typed: valueFromText(contentItem.text, locale)
                     // Valide une saisie au clavier pas encore confirmée.
                     function commit() {
                         if (contentItem && contentItem.text !== undefined)
@@ -2706,7 +2753,8 @@ ApplicationWindow {
             }
 
             DialogButtons {
-                primaryText: editor.editIndex < 0 ? "Ajouter" : "Enregistrer"
+                primaryText: "Enregistrer"
+                primaryEnabled: editor.changed
                 canDelete: editor.editIndex >= 0 && !win.sessionActive
                            && editor.opened && win.stepsOf(editor.blockIndex).count > 1
                 onDeleteClicked: editor.remove()
@@ -2721,29 +2769,57 @@ ApplicationWindow {
         id: blockEditor
 
         property int editIndex: -1      // -1 : nouveau bloc
+        property string oldName: ""     // nom à l'ouverture
+        property bool kept: false       // bloc de la bibliothèque
+        property int oldRounds: 1
+        property int oldPrep: 0
+        readonly property bool changed: editIndex < 0 || name !== oldName
+            || roundsSpin.typed !== oldRounds || prepSpin.typed !== oldPrep
+        readonly property string name: nameField.text.trim()
+        // Nom d'un autre bloc gardé : refusé
+        readonly property bool clash: {
+            win.savedBlocks
+            return name.toLowerCase() !== oldName.toLowerCase() && win.findSavedBlock(name) >= 0
+        }
+        // Un bloc gardé reste nommé
+        readonly property bool valid: !clash && !(kept && name === "")
 
         function openEdit(b) {
             const blk = blockModel.get(b)
             editIndex = b
+            oldName = blk.name
+            oldRounds = blk.rounds
+            oldPrep = blk.prep
+            kept = win.findSavedBlock(blk.name) >= 0
             nameField.text = blk.name
             roundsSpin.value = blk.rounds
             prepSpin.value = blk.prep
             open()
         }
+        property string defaultName: ""  // nom d'un nouveau bloc laissé sans nom
         function openNew() {
+            const taken = win.blocksList().map(b => b.name.toLowerCase())
+            let n = blockModel.count + 1
+            while (win.findSavedBlock("Bloc " + n) >= 0 || taken.includes("bloc " + n))
+                n++
+            defaultName = "Bloc " + n
             editIndex = -1
+            oldName = ""
+            kept = false
             nameField.text = ""
             roundsSpin.value = 1
             prepSpin.value = 0
             open()
         }
         function save() {
+            if (!valid)
+                return
             roundsSpin.commit()
             prepSpin.commit()
-            const name = nameField.text.trim()
+            const b = editIndex < 0 ? blockModel.count : editIndex
             if (editIndex < 0) {
                 blockModel.append({
-                    name: name, rounds: roundsSpin.value, prep: prepSpin.value,
+                    name: name !== "" ? name : defaultName, rounds: roundsSpin.value, prep: prepSpin.value,
                     steps: [{ label: "", type: "work", seconds: 30 }]
                 })
             } else {
@@ -2751,8 +2827,27 @@ ApplicationWindow {
                 blockModel.setProperty(editIndex, "rounds", roundsSpin.value)
                 blockModel.setProperty(editIndex, "prep", prepSpin.value)
             }
+            // Un nouveau bloc est gardé d'office
+            if (editIndex < 0)
+                win.keepBlock(win.blocksList()[b], "")
+            else if (kept)
+                win.keepBlock(win.blocksList()[b], oldName)
             win.edited()
             close()
+        }
+        // Copie gardée, placée après le bloc (qui reste tel quel), avec ce
+        // qui est saisi ; la fenêtre passe à la copie, pour la renommer.
+        function duplicate() {
+            roundsSpin.commit()
+            prepSpin.commit()
+            const base = name !== "" ? name : "Bloc " + (editIndex + 1)
+            const copy = win.blockEntry(win.freeBlockName(base), roundsSpin.value, prepSpin.value,
+                                        win.blocksList()[editIndex].steps)
+            const at = editIndex + 1
+            blockModel.insert(at, copy)
+            win.keepBlock(copy, "")
+            win.edited()
+            openEdit(at)
         }
         function remove() {
             blockModel.remove(editIndex)
@@ -2766,7 +2861,7 @@ ApplicationWindow {
             spacing: 14
 
             Label {
-                text: blockEditor.editIndex < 0 ? "Nouveau bloc" : "Modifier le bloc"
+                text: blockEditor.editIndex < 0 ? "Créer un bloc" : "Modifier le bloc"
                 color: theme.text
                 font.pixelSize: 17
                 font.weight: Font.DemiBold
@@ -2777,7 +2872,7 @@ ApplicationWindow {
                 id: nameField
                 Layout.fillWidth: true
                 Layout.preferredWidth: 0
-                placeholderText: "Bloc " + (blockEditor.editIndex < 0 ? blockModel.count + 1 : blockEditor.editIndex + 1)
+                placeholderText: blockEditor.editIndex < 0 ? blockEditor.defaultName : "Bloc " + (blockEditor.editIndex + 1)
                 font.pixelSize: 15
                 selectByMouse: true
                 onAccepted: blockEditor.save()
@@ -2791,6 +2886,7 @@ ApplicationWindow {
                     FieldLabel { text: "Répétitions" }
                     FlatSpin {
                         id: roundsSpin
+                        readonly property int typed: valueFromText(contentItem.text, locale)
                         from: 1
                         to: 99
                         editable: true
@@ -2810,6 +2906,7 @@ ApplicationWindow {
                     FieldLabel { text: "Préparation" }
                     FlatSpin {
                         id: prepSpin
+                        readonly property int typed: valueFromText(contentItem.text, locale)
                         from: 0
                         to: 60 * 60
                         stepSize: 5
@@ -2833,8 +2930,27 @@ ApplicationWindow {
                 }
             }
 
+            Label {
+                visible: blockEditor.clash
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "Un bloc gardé porte déjà ce nom."
+                color: theme.danger
+                font.pixelSize: 13
+            }
+
+            FlatButton {
+                visible: blockEditor.editIndex >= 0
+                Layout.fillWidth: true
+                enabled: !win.sessionActive
+                text: "Dupliquer le bloc"
+                onClicked: blockEditor.duplicate()
+            }
+
             DialogButtons {
-                primaryText: blockEditor.editIndex < 0 ? "Ajouter" : "Enregistrer"
+                primaryText: "Enregistrer"
+                primaryEnabled: blockEditor.valid && blockEditor.changed
+                deleteText: "Retirer de la séance"
                 canDelete: blockEditor.editIndex >= 0 && !win.sessionActive && blockModel.count > 1
                 onDeleteClicked: blockEditor.remove()
                 onCancelClicked: blockEditor.close()
@@ -2843,168 +2959,191 @@ ApplicationWindow {
         }
     }
 
-    // ---- Enregistrer la séance -------------------------------------------
+    // ---- Ajouter des blocs -------------------------------------------------
+    // Un clic sélectionne un bloc gardé (un ou plusieurs), « Ajouter » les
+    // met dans la séance et ferme la fenêtre ;
+    // la corbeille (au survol) le retire de la bibliothèque (« Annuler » jusqu'à la fermeture).
     ModalPopup {
-        id: saveDialog
+        id: addDialog
 
-        readonly property string name: sessionNameField.text.trim()
-        // Autre séance du même nom (la séance ouverte se remplace sans avertir)
-        readonly property bool clash: {
-            win.library
-            return name !== "" && win.findSession(name) >= 0
-                && name.toLowerCase() !== settings.sessionName.toLowerCase()
+        // Noms à supprimer : la suppression n'est faite qu'à la fermeture ;
+        // d'ici là, « Annuler » sur la ligne.
+        property var pending: []
+        property var picked: []      // noms sélectionnés, dans l'ordre du clic
+        function toggle(name) {
+            picked = picked.includes(name) ? picked.filter(n => n !== name) : picked.concat(name)
         }
+        function remove(name) {
+            picked = picked.filter(n => n !== name)
+            pending = pending.concat(name)
+        }
+        function undo(name) { pending = pending.filter(n => n !== name) }
+        function commit() {
+            if (pending.length > 0)
+                win.storeSavedBlocks(win.savedBlocks.filter(b => !pending.includes(b.name)))
+            pending = []
+        }
+        onClosed: commit()
 
-        function openWith(n) {
-            sessionNameField.text = n
-            open()
-        }
-        function save() {
-            if (name === "")
-                return
-            win.saveSession(name)
-            close()
-        }
-
-        onOpened: { sessionNameField.forceActiveFocus(); sessionNameField.selectAll() }
+        // Hauteur de la liste figée à l'ouverture : la fenêtre ne bouge pas
+        // quand on supprime ou qu'on annule.
+        property int rows: 0
+        onAboutToShow: { commit(); picked = []; rows = win.savedBlocks.length }
 
         contentItem: ColumnLayout {
             spacing: 14
 
             Label {
-                text: "Enregistrer la séance"
+                text: "Ajouter des blocs"
                 color: theme.text
                 font.pixelSize: 17
                 font.weight: Font.DemiBold
-            }
-
-            FieldLabel { text: "Nom" }
-            FlatField {
-                id: sessionNameField
-                Layout.fillWidth: true
-                Layout.preferredWidth: 0
-                placeholderText: "Séance du mardi"
-                font.pixelSize: 15
-                selectByMouse: true
-                onAccepted: saveDialog.save()
-            }
-            Label {
-                visible: saveDialog.clash
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: "Une séance porte déjà ce nom : elle sera remplacée."
-                color: theme.danger
-                font.pixelSize: 13
-            }
-
-            DialogButtons {
-                primaryText: saveDialog.clash ? "Remplacer" : "Enregistrer"
-                primaryEnabled: saveDialog.name !== ""
-                onCancelClicked: saveDialog.close()
-                onPrimaryClicked: saveDialog.save()
-            }
-        }
-    }
-
-    // ---- Ouvrir une séance -----------------------------------------------
-    // Clic sur une séance : elle remplace la séance affichée. « × » la
-    // retire de la liste (second clic pour confirmer).
-    ModalPopup {
-        id: openDialog
-
-        property int confirmIndex: -1
-        onAboutToShow: confirmIndex = -1
-
-        contentItem: ColumnLayout {
-            spacing: 14
-
-            Label {
-                text: "Ouvrir une séance"
-                color: theme.text
-                font.pixelSize: 17
-                font.weight: Font.DemiBold
-            }
-
-            Label {
-                visible: win.library.length === 0
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: "Aucune séance enregistrée. « Enregistrer » garde la séance affichée sous un nom."
-                color: theme.muted
-                font.pixelSize: 14
             }
 
             ListView {
-                id: libraryList
-                visible: win.library.length > 0
+                id: savedList
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(contentHeight, win.height * 0.6)
+                // Place pour six lignes au moins (40, espacées de 6), davantage
+                // s'il y a plus de blocs, dans la limite de la fenêtre
+                Layout.preferredHeight: Math.min(46 * Math.max(6, addDialog.rows) - 6, win.height - 200)
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                model: win.library
-                spacing: 4
-                ScrollBar.vertical: ScrollBar { policy: libraryList.contentHeight > libraryList.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                model: win.savedBlocks
+                spacing: 6
+                ScrollBar.vertical: ScrollBar { policy: savedList.contentHeight > savedList.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
                 delegate: Rectangle {
-                    id: libRow
+                    id: savedRow
                     required property int index
                     required property var modelData
-                    readonly property bool current: modelData.name === settings.sessionName
-                    readonly property bool confirming: openDialog.confirmIndex === index
-                    width: libraryList.width
-                    height: 48
+                    width: savedList.width
+                    readonly property bool deleted: addDialog.pending.includes(modelData.name)
+                    readonly property bool picked: addDialog.picked.includes(modelData.name)
+                    height: 40
                     radius: 8
-                    color: libMouse.containsMouse ? theme.line : "transparent"
+                    color: picked ? Qt.alpha(theme.accent, 0.18)
+                         : rowHover.hovered ? theme.line : "transparent"
+                    HoverHandler { id: rowHover }
 
                     MouseArea {
-                        id: libMouse
+                        id: savedMouse
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
+                        enabled: !savedRow.deleted
                         onClicked: {
-                            win.openSession(libRow.index)
-                            openDialog.close()
+                            addDialog.toggle(savedRow.modelData.name)
                         }
                     }
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 4
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
                         spacing: 8
+                        // Rang dans l'ordre d'ajout (place réservée)
+                        Rectangle {
+                            readonly property int rank: addDialog.picked.indexOf(savedRow.modelData.name)
+                            implicitWidth: 20; implicitHeight: 20; radius: 10
+                            color: rank >= 0 ? theme.accent : "transparent"
+                            Label {
+                                anchors.centerIn: parent
+                                text: parent.rank >= 0 ? parent.rank + 1 : ""
+                                color: theme.onAccent
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                        }
                         Label {
                             Layout.fillWidth: true
-                            text: libRow.modelData.name
-                            color: theme.text
+                            text: savedRow.modelData.name
+                            color: savedRow.deleted ? theme.muted : theme.text
+                            font.strikeout: savedRow.deleted
                             font.pixelSize: 15
-                            font.weight: libRow.current ? Font.DemiBold : Font.Normal
                             elide: Text.ElideRight
                         }
-                        Label {
-                            text: win.blocksDurationText(libRow.modelData.blocks)
-                            color: theme.muted
-                            font.pixelSize: 13
-                            font.features: { "tnum": 1 }
-                        }
-                        FlatButton {
-                            implicitHeight: 32
-                            leftPadding: libRow.confirming ? 10 : 0
-                            rightPadding: libRow.confirming ? 10 : 0
-                            implicitWidth: libRow.confirming ? implicitContentWidth + 20 : 32
-                            text: libRow.confirming ? "Supprimer" : "×"
-                            tint: libRow.confirming ? theme.danger : theme.muted
-                            Tip {
-                                visible: parent.hovered && !libRow.confirming
-                                delay: 600
-                                text: "Retirer de la liste"
-                            }
-                            onClicked: {
-                                if (libRow.confirming) {
-                                    openDialog.confirmIndex = -1
-                                    win.deleteSession(libRow.index)
-                                } else {
-                                    openDialog.confirmIndex = libRow.index
+                        // Colonne de largeur fixe : la durée ou, ligne barrée,
+                        // « Annuler » ; le nom ne bouge pas de l'une à l'autre
+                        Item {
+                            Layout.preferredWidth: 64
+                            Layout.fillHeight: true
+                            // Durée : étiquette, comme sur les blocs de la séance
+                            Rectangle {
+                                visible: !savedRow.deleted
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: savedTagLabel.implicitWidth + 12
+                                height: 20
+                                radius: 10
+                                color: Qt.alpha(theme.text, 0.09)
+                                Label {
+                                    id: savedTagLabel
+                                    anchors.centerIn: parent
+                                    text: win.blocksDurationText([savedRow.modelData])
+                                    color: theme.muted
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    font.features: { "tnum": 1 }
                                 }
                             }
+                            Label {
+                                visible: savedRow.deleted
+                                anchors.right: parent.right
+                                anchors.rightMargin: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Annuler"
+                                color: theme.text
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                font.underline: undoMouse.containsMouse
+                                MouseArea {
+                                    id: undoMouse
+                                    anchors.fill: parent
+                                    anchors.margins: -10
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: addDialog.undo(savedRow.modelData.name)
+                                }
+                            }
+                        }
+                        FlatButton {
+                            // Place réservée : la ligne ne bouge pas au survol
+                            enabled: !savedRow.deleted
+                            opacity: rowHover.hovered && !savedRow.deleted ? 1 : 0
+                            ghost: true
+                            implicitHeight: 28
+                            implicitWidth: 24
+                            leftPadding: 0
+                            rightPadding: 0
+                            // Corbeille
+                            Shape {
+                                anchors.centerIn: parent
+                                width: 16; height: 18
+                                preferredRendererType: Shape.CurveRenderer
+                                ShapePath {
+                                    strokeColor: theme.muted
+                                    strokeWidth: 1.6; fillColor: "transparent"
+                                    joinStyle: ShapePath.RoundJoin
+                                    capStyle: ShapePath.RoundCap
+                                    // Couvercle et poignée
+                                    startX: 1; startY: 4
+                                    PathLine { x: 15; y: 4 }
+                                    PathMove { x: 5.5; y: 4 }
+                                    PathLine { x: 5.5; y: 1.5 }
+                                    PathLine { x: 10.5; y: 1.5 }
+                                    PathLine { x: 10.5; y: 4 }
+                                    // Cuve
+                                    PathMove { x: 3; y: 4 }
+                                    PathLine { x: 4; y: 16.5 }
+                                    PathLine { x: 12; y: 16.5 }
+                                    PathLine { x: 13; y: 4 }
+                                }
+                            }
+                            Tip {
+                                visible: parent.hovered
+                                delay: 600
+                                text: "Supprimer de mes blocs"
+                            }
+                            onClicked: addDialog.remove(savedRow.modelData.name)
                         }
                     }
                 }
@@ -3012,8 +3151,20 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
+                Layout.topMargin: 6
+                FlatButton {
+                    text: "Créer un bloc"
+                    onClicked: { addDialog.close(); blockEditor.openNew() }
+                }
                 Item { Layout.fillWidth: true }
-                FlatButton { text: "Fermer"; onClicked: openDialog.close() }
+                FlatButton { text: "Fermer"; onClicked: addDialog.close() }
+                FlatButton {
+                    text: addDialog.picked.length > 1 ? "Ajouter les " + addDialog.picked.length + " blocs"
+                                                     : "Ajouter le bloc"
+                    primary: true
+                    enabled: addDialog.picked.length > 0
+                    onClicked: { win.addSavedBlocks(addDialog.picked); addDialog.close() }
+                }
             }
         }
     }
@@ -3032,7 +3183,6 @@ ApplicationWindow {
     ModalPopup {
         id: settingsDialog
         objectName: "settingsDialog"
-        width: Math.min(win.width - 40, 440)
 
         contentItem: ColumnLayout {
             spacing: 14

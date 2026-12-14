@@ -8,20 +8,23 @@ début de chaque phase.
   répétitions (1 à 99), sa préparation initiale (en secondes, jouée une seule
   fois avant la première répétition ; 0 : aucune) et sa liste d'étapes. Un clic sur l'en-tête d'un
   bloc ou sur une étape (simple ou double clic) ouvre son édition ; « Ajouter une
-  étape » et « Ajouter un bloc » en créent ; une étape se déplace dans son
-  bloc en glissant sa ligne.
+  étape » et « Ajouter des blocs » en créent ; une étape se déplace dans son
+  bloc en glissant sa ligne, un bloc dans la séance en glissant son en-tête.
 - Étape : libellé, type (préparation, travail, transition, récupération),
   durée. La couleur (pastille devant le libellé) et le son dépendent du type. Une étape de préparation de la
   liste est jouée à chaque répétition (à la différence de la préparation
   initiale du bloc) ; la séance s'arrête sur son
   dernier temps de travail. Une étape à 0:00 est sautée.
-- Séances enregistrées : l'enregistrement (picto disquette) garde la
-  séance affichée sous un nom (un nom déjà pris la remplace, après
-  avertissement) ; l'ouverture (picto dossier) liste les séances
-  enregistrées, avec leur durée ; un clic en remplace la séance affichée,
-  « × » puis « Supprimer » en retire une. Le nom de la séance est affiché
-  au-dessus des blocs ; dessous, sa durée (« Durée 8:35 »). Une pastille
-  sur la disquette signale une séance modifiée depuis son enregistrement.
+- La dernière séance est reprise au lancement.
+- Blocs gardés : un nouveau bloc est gardé dès sa création, puis suit
+  d'office les modifications faites à ce bloc et à ses étapes (un nouveau
+  nom le renomme). « Dupliquer le bloc » (dans l'édition du bloc) en place une copie
+  gardée à sa suite, sans toucher à l'original. « Retirer de la séance » ne
+  touche pas aux blocs gardés. « Ajouter des blocs » propose ceux-ci, avec
+  « Créer un bloc » en bas : un clic en sélectionne un ou
+  plusieurs, « Ajouter » (en bas) les met dans la séance ; la corbeille (au survol), en retire
+  un (effective à la fermeture de la fenêtre ;
+  « Annuler » d'ici là). Les blocs des anciennes séances enregistrées sont repris.
 - Fenêtre large (≥ 760 px) : minuteur à gauche, blocs à droite ; fenêtre
   étroite : l'un au-dessus de l'autre.
 - Grand anneau : l'étape en cours, son temps restant et l'étape suivante
