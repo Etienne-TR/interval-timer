@@ -2059,7 +2059,7 @@ ApplicationWindow {
                 id: sessionHeader
                 Layout.fillWidth: true
                 spacing: 4
-                // « Séance », suivi de sa durée totale, centré sur la
+                // « Séance » à gauche, sa durée totale à droite, centrés sur la
                 // hauteur des pictos du minuteur.
                 RowLayout {
                     id: sessionTitleCol
@@ -2070,29 +2070,22 @@ ApplicationWindow {
                     spacing: 10
                     Label {
                         id: sessionTitle
+                        Layout.alignment: Qt.AlignBaseline
                         text: "Séance"
                         color: theme.text
                         font.pixelSize: 17
                         font.weight: Font.DemiBold
                     }
-                    // Durée totale : étiquette, à la suite du titre
-                    Rectangle {
-                        Layout.alignment: Qt.AlignVCenter
-                        implicitWidth: totalTagLabel.implicitWidth + 16
-                        implicitHeight: 22
-                        radius: 11
-                        color: Qt.alpha(theme.text, 0.09)
-                        Label {
-                            id: totalTagLabel
-                            anchors.centerIn: parent
-                            text: win.fmt(win.totalMs)
-                            color: theme.text
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            font.features: { "tnum": 1 }
-                        }
-                    }
                     Item { Layout.fillWidth: true }
+                    // Durée totale : à l'aplomb des durées des blocs et étapes
+                    Label {
+                        Layout.alignment: Qt.AlignBaseline
+                        Layout.rightMargin: 8
+                        text: win.fmt(win.totalMs)
+                        color: theme.text
+                        font.pixelSize: 17
+                        font.features: { "tnum": 1 }
+                    }
                 }
             }
 
@@ -2116,7 +2109,7 @@ ApplicationWindow {
                         id: blockRepeater
                         model: blockModel
 
-                        delegate: ColumnLayout {
+                        delegate: Item {
                             id: blockItem
                             required property int index
                             required property string name
@@ -2124,76 +2117,131 @@ ApplicationWindow {
                             required property int prep
                             required property var steps
                             Layout.fillWidth: true
+                            implicitHeight: blockCol.implicitHeight
+
+                            // Glissé par son en-tête : le bloc entier suit la
+                            // souris, au-dessus des autres. « dragTop » : où
+                            // est son haut ; « y » reste sa place dans la liste.
+                            property bool dragging: false
+                            property real dragTop: 0
+                            z: dragging ? 1 : 0
+                            transform: Translate { y: blockItem.dragging ? blockItem.dragTop - blockItem.y : 0 }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                // Pas de débord sur les côtés : la liste le rognerait
+                                anchors.topMargin: -4
+                                anchors.bottomMargin: -4
+                                visible: blockItem.dragging
+                                radius: 10
+                                // Détaché par un fond plus clair et un filet, sans ombre
+                                color: Qt.lighter(theme.bg, 1.06)
+                                border.width: 1
+                                border.color: theme.track
+                            }
+
+                            ColumnLayout {
+                            id: blockCol
+                            width: parent.width
                             spacing: 4
 
-                            // En-tête du bloc : nom et nombre de répétitions.
+                            // En-tête du bloc : nom, répétitions et préparation initiale.
                             // Clic : édition du bloc. Glisser : le déplacer.
                             Rectangle {
                                 id: blockHead
                                 Layout.fillWidth: true
                                 // Nom long : sur deux lignes (voir blockName)
-                                implicitHeight: Math.max(34, blockName.implicitHeight + 14)
+                                readonly property real titleH: Math.max(34, blockName.implicitHeight + 14)
+                                readonly property string subtitle: {
+                                    const times = blockItem.rounds > 1 ? blockItem.rounds + " répétitions" : ""
+                                    if (blockItem.prep <= 0)
+                                        return times
+                                    return "Préparation initiale de " + win.fmt(blockItem.prep * 1000)
+                                           + (times !== "" ? ", puis " + times : "")
+                                }
+                                implicitHeight: titleH + (subtitle !== "" ? 14 : 0)
                                 radius: 8
-                                color: headMouse.dragging ? theme.track
-                                     : headMouse.containsMouse ? theme.line : "transparent"
+                                // Glissé : le fond du bloc entier suffit
+                                color: !blockItem.dragging && headMouse.containsMouse ? theme.line : "transparent"
                                 MouseArea {
                                     id: headMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     // Le bloc change de place avec son voisin
-                                    // dès que la souris atteint l'endroit où
-                                    // son en-tête irait : les blocs n'ont pas
-                                    // tous la même hauteur, pas d'aller-retour.
-                                    property bool dragging: false
+                                    // quand son bord passe le milieu de
+                                    // celui-ci : pas d'aller-retour, même avec
+                                    // des hauteurs différentes.
                                     property real pressY: 0
+                                    property real grabY: 0      // souris sous le haut du bloc
                                     preventStealing: true
-                                    cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                    // Doigt : clic ; main sur la poignée : glisser
+                                    cursorShape: blockItem.dragging ? Qt.ClosedHandCursor
+                                                 : !win.sessionActive && mouseX < 24 ? Qt.OpenHandCursor : Qt.PointingHandCursor
                                     onPressed: (mouse) => {
                                         pressY = mapToItem(null, mouse.x, mouse.y).y
-                                        dragging = false
+                                        grabY = mapToItem(blocksCol, mouse.x, mouse.y).y - blockItem.y
+                                        blockItem.dragging = false
                                     }
                                     onPositionChanged: (mouse) => {
                                         if (!pressed || win.sessionActive)
                                             return
-                                        if (!dragging && Math.abs(mapToItem(null, mouse.x, mouse.y).y - pressY) < 6)
+                                        if (!blockItem.dragging && Math.abs(mapToItem(null, mouse.x, mouse.y).y - pressY) < 6)
                                             return
-                                        dragging = true
-                                        const y = mapToItem(blocksCol, mouse.x, mouse.y).y
+                                        // Pas plus haut que le premier bloc, ni plus
+                                        // bas que le dernier (« Ajouter des blocs »)
+                                        const last = blockRepeater.itemAt(blockModel.count - 1)
+                                        const top = Math.max(0, Math.min(last.y + last.height - blockItem.height,
+                                            mapToItem(blocksCol, mouse.x, mouse.y).y - grabY))
+                                        blockItem.dragTop = top
+                                        blockItem.dragging = true
                                         const i = blockItem.index
                                         const prev = i > 0 ? blockRepeater.itemAt(i - 1) : null
                                         const next = i < blockModel.count - 1 ? blockRepeater.itemAt(i + 1) : null
-                                        if (prev && y < prev.y + blockHead.height)
+                                        if (prev && top < prev.y + prev.height / 2)
                                             blockModel.move(i, i - 1, 1)
-                                        else if (next && y > blockItem.y + next.height + blocksCol.spacing)
+                                        else if (next && top + blockItem.height > next.y + next.height / 2)
                                             blockModel.move(i, i + 1, 1)
                                         else
                                             return
                                         blocksCol.ensurePolished()
                                     }
                                     onReleased: (mouse) => {
-                                        if (dragging)
+                                        if (blockItem.dragging)
                                             win.edited()
                                         else if (contains(Qt.point(mouse.x, mouse.y)))
                                             blockEditor.openEdit(blockItem.index)
-                                        dragging = false
+                                        blockItem.dragging = false
                                     }
-                                    onCanceled: dragging = false
-                                    Tip {
-                                        visible: parent.containsMouse && !parent.pressed && !win.sessionActive
-                                        delay: 1200
-                                        text: "Clic pour modifier, glisser pour déplacer"
-                                    }
+                                    onCanceled: blockItem.dragging = false
                                 }
                                 RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 8
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    height: blockHead.titleH
                                     anchors.rightMargin: 8
+                                    // Poignée, dans la colonne de celles des étapes
+                                    Item {
+                                        Layout.preferredWidth: 24
+                                        Layout.fillHeight: true
+                                        opacity: win.sessionActive ? 0.25 : 0.5   // reste discret, même au survol
+                                        Grid {
+                                            anchors.centerIn: parent
+                                            columns: 2
+                                            spacing: 3
+                                            Repeater {
+                                                model: 6
+                                                Rectangle { width: 3; height: 3; radius: 1.5; color: theme.muted }
+                                            }
+                                        }
+                                    }
                                     Label {
                                         id: blockName
                                         wrapMode: Text.Wrap
                                         maximumLineCount: 2
                                         text: blockItem.name !== "" ? blockItem.name : "Bloc " + (blockItem.index + 1)
-                                        color: win.phase === "run" && win.block === blockItem.index ? theme.text : theme.muted
+                                        // En séance, seul le bloc en cours reste marqué
+                                        color: win.phase === "run" && win.block !== blockItem.index ? theme.muted : theme.text
                                         font.pixelSize: 13
                                         font.weight: Font.DemiBold
                                         font.capitalization: Font.AllUppercase
@@ -2201,74 +2249,39 @@ ApplicationWindow {
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
-                                    // Durée du bloc : étiquette
-                                    Rectangle {
-                                        implicitWidth: blockTagLabel.implicitWidth + 12
-                                        implicitHeight: 20
-                                        radius: 10
-                                        color: Qt.alpha(theme.text, 0.09)
-                                        Label {
-                                            id: blockTagLabel
-                                            anchors.centerIn: parent
-                                            text: { win.editsVersion; return win.fmt(win.blockDurationMs(blockItem.index)) }
-                                            color: theme.muted
-                                            font.pixelSize: 12
-                                            font.weight: Font.DemiBold
-                                            font.features: { "tnum": 1 }
-                                        }
-                                    }
+                                    // Durée du bloc : en gris (un total), à l'aplomb des
+                                    // durées des étapes
                                     Label {
-                                        text: "× " + blockItem.rounds
-                                        color: theme.text
+                                        text: { win.editsVersion; return win.fmt(win.blockDurationMs(blockItem.index)) }
+                                        color: theme.muted
                                         font.pixelSize: 15
-                                        font.weight: Font.DemiBold
                                         font.features: { "tnum": 1 }
                                     }
                                 }
-                            }
 
-                            // Préparation du bloc (une fois, avant la 1re répétition),
-                            // posée sous le titre comme une étape. Clic : édition du bloc.
-                            Rectangle {
-                                id: prepRow
-                                visible: blockItem.prep > 0
-                                Layout.fillWidth: true
-                                implicitHeight: visible ? 34 : 0
-                                radius: 8
-                                color: win.phase === "run" && win.block === blockItem.index
-                                       && win.seq[win.seqPos] === -1
-                                       ? Qt.alpha(win.colorOf("prep"), 0.12)
-                                       : prepMouse.containsMouse ? theme.line : "transparent"
-                                MouseArea {
-                                    id: prepMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: blockEditor.openEdit(blockItem.index)
-                                }
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.rightMargin: 8
-                                    spacing: 10
-                                    Item { Layout.preferredWidth: 24 }
-                                    Rectangle {
-                                        width: 10; height: 10; radius: 5
-                                        color: win.colorOf("prep")
-                                    }
+                                // Sous-titre du bloc : la préparation initiale
+                                // (une fois), puis le nombre de répétitions, qui
+                                // ne porte que sur les étapes.
+                                Rectangle {
+                                    id: prepRow
+                                    visible: blockHead.subtitle !== ""
+                                    x: 25
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 4
+                                    width: prepLabel.implicitWidth + 8
+                                    height: 18
+                                    radius: 4
+                                    color: win.phase === "run" && win.block === blockItem.index
+                                           && win.seq[win.seqPos] === -1
+                                           ? Qt.alpha(win.colorOf("prep"), 0.18) : "transparent"
                                     Label {
-                                        text: win.typeName("prep")
-                                        color: theme.text
-                                        font.pixelSize: 15
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                    }
-                                    Label {
-                                        text: win.fmt(blockItem.prep * 1000)
-                                        color: theme.text
-                                        font.pixelSize: 15
+                                        id: prepLabel
+                                        x: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: blockHead.subtitle
+                                        color: theme.muted
+                                        font.pixelSize: 13
                                         font.features: { "tnum": 1 }
-                                        Layout.preferredWidth: 52
-                                        horizontalAlignment: Text.AlignRight
                                     }
                                 }
                             }
@@ -2300,6 +2313,7 @@ ApplicationWindow {
                                 tint: theme.muted
                                 enabled: !win.sessionActive
                                 onClicked: editor.openNew(blockItem.index)
+                            }
                             }
                         }
                     }
@@ -2336,6 +2350,12 @@ ApplicationWindow {
         width: list ? list.width : 0
         height: 34
 
+        // Glissée : la ligne suit la souris, au-dessus des autres. « dragTop » :
+        // où est son haut ; « y » reste sa place dans la liste.
+        property real dragTop: 0
+        z: rowMouse.dragging ? 2 : 1
+        transform: Translate { y: rowMouse.dragging ? wrapper.dragTop - wrapper.y : 0 }
+
         // Étape en cours de lecture
         readonly property bool current: win.phase === "run" && win.block === blockIndex
                                         && win.seq[win.seqPos] === index
@@ -2344,24 +2364,31 @@ ApplicationWindow {
             id: row
             anchors.fill: parent
             radius: 8
-            color: rowMouse.dragging ? theme.track
+            // Glissée : même aspect qu'un bloc glissé
+            border.width: rowMouse.dragging ? 1 : 0
+            border.color: theme.track
+            color: rowMouse.dragging ? Qt.lighter(theme.bg, 1.06)
                  : wrapper.current ? Qt.alpha(win.colorOf(wrapper.type), 0.12)
                  : rowMouse.containsMouse ? theme.line : "transparent"
 
             MouseArea {
                 id: rowMouse
                 // Toute la ligne se glisse pour la déplacer : elle reste dans
-                // la liste et prend la place de celle que survole la souris
-                // (les lignes ont toutes la même hauteur). Clic sans bouger :
-                // édition.
+                // la liste et prend la place dont elle couvre plus de la
+                // moitié (les lignes ont toutes la même hauteur). Clic sans
+                // bouger : édition.
                 property bool dragging: false
                 property real pressY: 0
+                property real grabY: 0      // souris sous le haut de la ligne
                 anchors.fill: parent
                 hoverEnabled: true
                 preventStealing: true
-                cursorShape: win.sessionActive ? Qt.ArrowCursor : dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                // Doigt : clic ; main sur la poignée : glisser
+                cursorShape: win.sessionActive ? Qt.ArrowCursor : dragging ? Qt.ClosedHandCursor
+                             : mouseX < 24 ? Qt.OpenHandCursor : Qt.PointingHandCursor
                 onPressed: (mouse) => {
                     pressY = mapToItem(null, mouse.x, mouse.y).y
+                    grabY = mapToItem(wrapper.list.contentItem, mouse.x, mouse.y).y - wrapper.y
                     dragging = false
                 }
                 onPositionChanged: (mouse) => {
@@ -2369,11 +2396,16 @@ ApplicationWindow {
                         return
                     if (!dragging && Math.abs(mapToItem(null, mouse.x, mouse.y).y - pressY) < 6)
                         return
+                    const step = wrapper.height + wrapper.list.spacing
+                    const top = Math.max(0, Math.min((wrapper.stepModel.count - 1) * step,
+                        mapToItem(wrapper.list.contentItem, mouse.x, mouse.y).y - grabY))
+                    wrapper.dragTop = top
                     dragging = true
-                    const p = mapToItem(wrapper.list.contentItem, mouse.x, mouse.y)
-                    const to = Math.max(0, Math.min(wrapper.stepModel.count - 1, Math.floor(p.y / (wrapper.height + wrapper.list.spacing))))
-                    if (to !== wrapper.index)
+                    const to = Math.round(top / step)
+                    if (to !== wrapper.index) {
                         wrapper.stepModel.move(wrapper.index, to, 1)
+                        wrapper.list.forceLayout()
+                    }
                 }
                 onReleased: (mouse) => {
                     if (dragging)
@@ -2383,11 +2415,6 @@ ApplicationWindow {
                     dragging = false
                 }
                 onCanceled: dragging = false
-                Tip {
-                    visible: parent.containsMouse && !parent.pressed
-                    delay: 1200
-                    text: "Clic pour modifier, glisser pour déplacer"
-                }
             }
 
             RowLayout {
@@ -2479,6 +2506,7 @@ ApplicationWindow {
         property int textSize: 14
         property bool ghost: false
         flat: true
+        HoverHandler { enabled: fb.enabled; cursorShape: Qt.PointingHandCursor }
         focusPolicy: Qt.NoFocus
         implicitHeight: 40
         leftPadding: 14
@@ -2908,7 +2936,7 @@ ApplicationWindow {
                 }
                 ColumnLayout {
                     spacing: 14
-                    FieldLabel { text: "Préparation" }
+                    FieldLabel { text: "Préparation initiale" }
                     FlatSpin {
                         id: prepSpin
                         readonly property int typed: valueFromText(contentItem.text, locale)
