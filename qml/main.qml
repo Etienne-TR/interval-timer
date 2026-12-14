@@ -3405,29 +3405,20 @@ ApplicationWindow {
                         readonly property bool selected: win.currentPalette.name === modelData.name
                         objectName: "palette_" + modelData.name
                         Layout.fillWidth: true
-                        implicitHeight: 58
+                        implicitHeight: 40
                         radius: 8
                         color: palMouse.containsMouse ? theme.track : theme.line
                         border.width: selected ? 2 : 0
                         border.color: theme.text
-                        Column {
+                        Row {
                             anchors.centerIn: parent
-                            spacing: 6
-                            Label {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: pal.modelData.name
-                                color: theme.text
-                                font.pixelSize: 14
-                            }
-                            Row {
-                                spacing: 4
-                                Repeater {
-                                    model: pal.modelData.colors
-                                    delegate: Rectangle {
-                                        required property string modelData
-                                        width: 14; height: 14; radius: 7
-                                        color: modelData
-                                    }
+                            spacing: 4
+                            Repeater {
+                                model: pal.modelData.colors
+                                delegate: Rectangle {
+                                    required property string modelData
+                                    width: 14; height: 14; radius: 7
+                                    color: modelData
                                 }
                             }
                         }
