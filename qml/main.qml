@@ -399,6 +399,8 @@ ApplicationWindow {
         endTime = startAt + phaseMs
         remainingMs = phaseMs
         countLast = 0
+        soonDone = false
+        soonPlayed = false
         // En pause (séance préparée, étape passée), bip et annonce
         // attendent la lecture.
         if (running) {
@@ -534,6 +536,10 @@ ApplicationWindow {
             return
         seeking = false
         countLast = Math.ceil(remainingMs / 1000)   // pas de chiffre au lâcher
+        // L'annonce de l'étape suivante peut être redite si on est revenu
+        // avant son moment.
+        soonDone = false
+        soonPlayed = false
         if (remainingMs < 300) {
             advance(Date.now())
             return
@@ -687,15 +693,66 @@ ApplicationWindow {
     // dans dix. ») et le décompte « neuf … un ». Pas au tout début d'une
     // étape, jamais par-dessus l'annonce ni par-dessus le mot précédent.
     property int countLast: 0
+    property bool soonDone: false
+    property bool soonPlayed: false
+    property var clipMs: ({})       // durée mesurée de chaque phrase
+    property string probeText: ""
+    MediaPlayer {
+        id: probe
+        audioOutput: AudioOutput { muted: true }
+        onDurationChanged: if (duration > 0 && win.probeText !== "") {
+            win.clipMs[win.probeText] = duration
+        }
+    }
+
+    // « X dans dix » : lancée assez tôt pour que « dix » tombe à 10 s
+    // restantes (« dix » dure environ 0,35 s).
+    function soonTick() {
+        if (soonDone || !voiceAvailable || !settings.voice
+                || remainingMs > 25000 || phaseMs - remainingMs < 1000)
+            return
+        const nx = nextStep()
+        const text = soonText(nx ? nx.label : "")
+        const url = voice.cached(text)
+        if (url.toString() === "")
+            return
+        const dur = clipMs[text]
+        if (dur === undefined) {
+            if (probeText !== text) {
+                probeText = text
+                probe.source = url
+            }
+            if (remainingMs > 14000)
+                return
+        }
+        const startAt = 10000 - 350 + (dur === undefined ? 1500 : dur)
+        if (remainingMs > startAt)
+            return
+        // Plus le temps de la dire (étape courte, annonce trop longue) :
+        // on y renonce, le décompte « dix, neuf, huit… » prend le relais.
+        if (remainingMs < startAt - 400) {
+            soonDone = true
+            return
+        }
+        if (voiceQueue.length > 0 || voiceWaiting !== ""
+                || voicePlayer.playbackState === MediaPlayer.PlayingState
+                || countPlayer.playbackState === MediaPlayer.PlayingState)
+            return
+        soonDone = true
+        soonPlayed = true
+        countPlayer.source = url
+        countPlayer.play()
+    }
+
     function countdownTick() {
+        soonTick()
         const n = Math.ceil(remainingMs / 1000)
         if (n < 1 || n === countLast || n >= Math.ceil(phaseMs / 1000))
             return
         countLast = n
         let text = ""
         if (n === 10) {
-            const nx = nextStep()
-            text = soonText(nx ? nx.label : "")
+            text = soonPlayed ? "" : countWords[9]
         } else if (n < 10) {
             text = countWords[n - 1]
         } else if (n % 10 === 0) {
@@ -1142,7 +1199,7 @@ ApplicationWindow {
                     anchors.top: countdown.bottom
                     anchors.topMargin: dial.size * 0.02
                     width: dial.size * 0.75
-                    spacing: 2
+                    spacing: dial.size * 0.014   // proportionnel, comme l'écart nom / décompte
                     visible: win.phase !== "done"
 
                     Label {
