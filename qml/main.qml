@@ -103,7 +103,8 @@ ApplicationWindow {
         property string library: ""    // anciennes séances enregistrées, lues une fois
         property bool voice: true      // annonces vocales
         property bool sounds: true     // bips de début d'étape et de fin
-        property real volume: 1        // curseur du volume (0 à 1), bips et voix
+        property real volume: 1        // curseur du volume des bips (0 à 1)
+        property real voiceVolume: 1  // curseur du volume de la voix (0 à 1)
         // Couleurs de type choisies ("" : couleur par défaut)
         property string colorPrep: ""
         property string colorWork: ""
@@ -670,24 +671,33 @@ ApplicationWindow {
     // Gain appliqué aux sons : le carré du curseur, pour que sa course
     // paraisse régulière à l'oreille.
     readonly property real gain: settings.volume * settings.volume
-    function setVolume(v) { settings.volume = Math.max(0, Math.min(1, v)) }
+    readonly property real voiceGain: settings.voiceVolume * settings.voiceVolume
+    function levelOf(voice) { return voice ? settings.voiceVolume : settings.volume }
+    function setVolume(v, voice) {
+        const c = Math.max(0, Math.min(1, v))
+        if (voice) settings.voiceVolume = c
+        else settings.volume = c
+    }
     // Molette : un cran mène au multiple de 5 suivant (47 → 50 ou 45). Le
     // pavé tactile envoie des fractions de cran, cumulées jusqu'à en faire un.
     property int wheelRest: 0
-    function wheelVolume(event) {
+    function wheelVolume(event, voice) {
         wheelRest += event.angleDelta.y
         const n = Math.trunc(wheelRest / 120)
         if (n === 0)
             return
         wheelRest -= n * 120
-        const percent = Math.round(settings.volume * 100)
+        const percent = Math.round(levelOf(voice) * 100)
         const step = n > 0 ? Math.floor(percent / 5) : Math.ceil(percent / 5)
-        setVolume((step + n) * 5 / 100)
+        setVolume((step + n) * 5 / 100, voice)
     }
 
-    SoundEffect { id: workSound; source: soundDir + "/work.wav"; volume: win.gain }
-    SoundEffect { id: restSound; source: soundDir + "/rest.wav"; volume: win.gain }
-    SoundEffect { id: doneSound; source: soundDir + "/done.wav"; volume: win.gain }
+    // Sortie audio : celle par défaut du moment. Sans cela, Qt garde celle du
+    // lancement et plus rien ne s'entend si elle disparaît (casque débranché).
+    MediaDevices { id: devices }
+    SoundEffect { id: workSound; source: soundDir + "/work.wav"; volume: win.gain; audioDevice: devices.defaultAudioOutput }
+    SoundEffect { id: restSound; source: soundDir + "/rest.wav"; volume: win.gain; audioDevice: devices.defaultAudioOutput }
+    SoundEffect { id: doneSound; source: soundDir + "/done.wav"; volume: win.gain; audioDevice: devices.defaultAudioOutput }
 
     // ---- Annonces vocales (Piper, voir src/voice.cpp) ----------------------
     readonly property bool voiceAvailable: typeof voice !== "undefined" && voice.available
@@ -704,7 +714,7 @@ ApplicationWindow {
     // Au-delà d'une minute, toutes les 10 s : « 1 minute 30 », « 2 minutes »
     function minutesText(n) {
         const m = Math.floor(n / 60), sec = n % 60
-        return m + (m > 1 ? " minutes" : " minute") + (sec ? " " + sec : "")
+        return (m > 1 ? m + " minutes" : "une minute") + (sec ? " " + sec : "")
     }
     // Annonce des n secondes restantes (n multiple de 10, au-delà de 10)
     function tensText(n) { return n > 60 ? minutesText(n) : (tensWords[n] ?? "") }
@@ -877,12 +887,12 @@ ApplicationWindow {
 
     MediaPlayer {
         id: countPlayer
-        audioOutput: AudioOutput { volume: win.gain }
+        audioOutput: AudioOutput { volume: win.voiceGain; device: devices.defaultAudioOutput }
     }
 
     MediaPlayer {
         id: voicePlayer
-        audioOutput: AudioOutput { volume: win.gain }
+        audioOutput: AudioOutput { volume: win.voiceGain; device: devices.defaultAudioOutput }
         onMediaStatusChanged: if (mediaStatus === MediaPlayer.EndOfMedia) win.playNextVoice()
     }
 
@@ -940,13 +950,15 @@ ApplicationWindow {
         const nb = nextPlayable(b + 1)
         return nb < 0 ? null : stepInfo(nb, sequenceFor(nb, 1)[0])
     }
-    // Texte d'une étape à venir : préfixé du nom de son bloc si ce n'est pas
-    // celui qui est affiché.
-    function entryText(n) {
-        const name = blockModel.get(n.b).name
-        const showBlock = multiBlock && name !== "" && n.b !== (phase === "idle" ? nextPlayable(0) : block)
-        return (showBlock ? name + " · " : "") + n.label
+    // Pour l'affichage : à l'entrée d'un bloc, on annonce sa première vraie
+    // étape plutôt que sa préparation.
+    function shownStep(n) {
+        if (!n || n.type !== "prep" || n.label !== "") return n
+        const sq = sequenceFor(n.b, 1)
+        return sq.length > 1 ? stepInfo(n.b, sq[1]) : n
     }
+    // Texte d'une étape à venir : son nom seul, même si elle ouvre le bloc suivant.
+    function entryText(n) { return n.label }
     // Les étapes de la répétition affichée, puis celle qui suit (ou « Fin ») :
     // la colonne qui défile autour du décompte.
     function reelEntries() {
@@ -959,19 +971,19 @@ ApplicationWindow {
             r = 1; sq = sequenceFor(b, 1)
         }
         const out = sq.map(i => stepInfo(b, i))
-        const n = afterSeq(b, r)
+        const n = shownStep(afterSeq(b, r))
         out.push(n ? { label: entryText(n), type: n.type, seconds: n.seconds }
                    : { label: "Fin", type: "", seconds: 0 })
         return out
     }
     function nextDuration() {
         if (phase === "done") return ""
-        const n = nextStep()
+        const n = shownStep(nextStep())
         return n && n.seconds > 0 ? fmt(n.seconds * 1000) : ""
     }
     function nextText() {
         if (phase === "done") return ""
-        const n = nextStep()
+        const n = shownStep(nextStep())
         return n ? entryText(n) : "Fin"
     }
 
@@ -1630,7 +1642,7 @@ ApplicationWindow {
                         WheelHandler {
                             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                             onWheel: event => {
-                                win.wheelVolume(event)
+                                win.wheelVolume(event, false)
                                 volumePopup.open()
                             }
                         }
@@ -1679,13 +1691,30 @@ ApplicationWindow {
                     IconToggle {
                         visible: win.voiceAvailable
                         on: settings.voice
+                        id: voiceToggle
                         tip: on ? "Couper l'annonce vocale" : "Activer l'annonce vocale"
+                        // Survol : curseur du volume de la voix ; molette : réglage direct
+                        onHoveredChanged: if (hovered) voicePopup.open()
+                        WheelHandler {
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: event => {
+                                win.wheelVolume(event, true)
+                                voicePopup.open()
+                            }
+                        }
+                        VolumePopup {
+                            id: voicePopup
+                            voice: true
+                            anchorHovered: voiceToggle.hovered
+                            x: (voiceToggle.width - width) / 2
+                            y: voiceToggle.height + 4
+                        }
                         onFlipped: {
                             settings.voice = !settings.voice
                             if (!settings.voice) win.stopVoice()
                             voicePrepare.restart()
                         }
-                        // Bulle de parole, barrée quand la voix est coupée
+                        // Barres d'égaliseur, barrées quand la voix est coupée
                         Shape {
                             anchors.fill: parent
                             preferredRendererType: Shape.CurveRenderer
@@ -1693,27 +1722,18 @@ ApplicationWindow {
                             readonly property color c: settings.voice ? theme.text : theme.muted
                             ShapePath {
                                 strokeColor: bubble.c
-                                strokeWidth: 1.8; fillColor: "transparent"
-                                joinStyle: ShapePath.RoundJoin
-                                startX: 12; startY: 10
-                                PathLine { x: 24; y: 10 }
-                                PathArc { x: 27; y: 13; radiusX: 3; radiusY: 3 }
-                                PathLine { x: 27; y: 20 }
-                                PathArc { x: 24; y: 23; radiusX: 3; radiusY: 3 }
-                                PathLine { x: 16; y: 23 }
-                                PathLine { x: 11; y: 27 }
-                                PathLine { x: 12; y: 23 }
-                                PathArc { x: 9; y: 20; radiusX: 3; radiusY: 3 }
-                                PathLine { x: 9; y: 13 }
-                                PathArc { x: 12; y: 10; radiusX: 3; radiusY: 3 }
-                            }
-                            ShapePath {
-                                strokeColor: settings.voice ? bubble.c : "transparent"
                                 strokeWidth: 1.8; fillColor: "transparent"; capStyle: ShapePath.RoundCap
-                                startX: 13; startY: 14.5
-                                PathLine { x: 23; y: 14.5 }
-                                PathMove { x: 13; y: 18.5 }
-                                PathLine { x: 20; y: 18.5 }
+                                // cinq barres d'égaliseur
+                                startX: 12; startY: 16
+                                PathLine { x: 12; y: 20 }
+                                PathMove { x: 15; y: 14 }
+                                PathLine { x: 15; y: 22 }
+                                PathMove { x: 18; y: 12 }
+                                PathLine { x: 18; y: 24 }
+                                PathMove { x: 21; y: 14.5 }
+                                PathLine { x: 21; y: 21.5 }
+                                PathMove { x: 24; y: 16.5 }
+                                PathLine { x: 24; y: 19.5 }
                             }
                             ShapePath {
                                 strokeColor: settings.voice ? "transparent" : theme.muted
@@ -2194,12 +2214,13 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 // Nom long : sur deux lignes (voir blockName)
                                 readonly property real titleH: Math.max(34, blockName.implicitHeight + 14)
+                                readonly property string prepText: blockItem.prep > 0
+                                    ? "Préparation initiale de " + win.fmt(blockItem.prep * 1000) : ""
                                 readonly property string subtitle: {
                                     const times = blockItem.rounds > 1 ? blockItem.rounds + " répétitions" : ""
-                                    if (blockItem.prep <= 0)
+                                    if (prepText === "")
                                         return times
-                                    return "Préparation initiale de " + win.fmt(blockItem.prep * 1000)
-                                           + (times !== "" ? ", puis " + times : "")
+                                    return prepText + (times !== "" ? ", puis " + times : "")
                                 }
                                 implicitHeight: titleH + (subtitle !== "" ? 14 : 0)
                                 radius: 8
@@ -2313,7 +2334,7 @@ ApplicationWindow {
                                 // Sous-titre du bloc : la préparation initiale
                                 // (une fois), puis le nombre de répétitions, qui
                                 // ne porte que sur les étapes.
-                                Rectangle {
+                                Item {
                                     id: prepRow
                                     visible: blockHead.subtitle !== ""
                                     x: 25
@@ -2321,10 +2342,17 @@ ApplicationWindow {
                                     anchors.bottomMargin: 4
                                     width: prepLabel.implicitWidth + 8
                                     height: 18
-                                    radius: 4
-                                    color: win.phase === "run" && win.block === blockItem.index
-                                           && win.seq[win.seqPos] === -1
-                                           ? Qt.alpha(win.colorOf("prep"), 0.18) : "transparent"
+                                    // En cours : une pastille devant la préparation,
+                                    // comme celle des étapes. Dans la marge : le
+                                    // texte reste aligné sur le titre.
+                                    Rectangle {
+                                        visible: win.phase === "run" && win.block === blockItem.index
+                                                 && win.seq[win.seqPos] === -1
+                                        x: -7
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 7; height: 7; radius: 3.5
+                                        color: win.colorOf("prep")
+                                    }
                                     Label {
                                         id: prepLabel
                                         x: 4
@@ -2552,6 +2580,7 @@ ApplicationWindow {
     component VolumePopup: Popup {
         id: vp
         property bool anchorHovered: false
+        property bool voice: false   // volume de la voix plutôt que des bips
         padding: 0
         width: 44
         height: 168
@@ -2566,11 +2595,11 @@ ApplicationWindow {
             HoverHandler { id: overPopup }
             WheelHandler {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => win.wheelVolume(event)
+                onWheel: event => win.wheelVolume(event, vp.voice)
             }
             Label {
                 anchors { top: parent.top; topMargin: 8; horizontalCenter: parent.horizontalCenter }
-                text: Math.round(settings.volume * 100)
+                text: Math.round(win.levelOf(vp.voice) * 100)
                 color: theme.muted
                 font.pixelSize: 12
             }
@@ -2580,10 +2609,10 @@ ApplicationWindow {
                 orientation: Qt.Vertical
                 focusPolicy: Qt.NoFocus
                 padding: 0
-                value: settings.volume
-                onMoved: win.setVolume(value)
+                value: win.levelOf(vp.voice)
+                onMoved: win.setVolume(value, vp.voice)
                 // Au relâchement : un bip pour juger du volume
-                onPressedChanged: if (!pressed && settings.sounds) restSound.play()
+                onPressedChanged: if (!pressed && !vp.voice && settings.sounds) restSound.play()
                 background: Rectangle {
                     x: (volumeSlider.width - width) / 2
                     y: 7
