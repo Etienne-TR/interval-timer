@@ -1859,10 +1859,11 @@ ApplicationWindow {
                                 topRightRadius: rightR; bottomRightRadius: rightR
                                 // (un peu plus marqué que la piste des anneaux : sur
                                 // un fond d'image, les pastilles à venir se voient)
-                                // La pastille en cours est plus marquée (gris foncé) ;
+                                // La pastille en cours est plus marquée (gris foncé), préparation du
+                                // bloc comprise (de `from` au début) ;
                                 // les autres, passées ou à venir, restent claires.
                                 readonly property bool current: win.phase === "run"
-                                    && win.elapsedMs >= modelData.start && win.elapsedMs < modelData.start + modelData.ms
+                                    && win.elapsedMs >= modelData.from && win.elapsedMs < modelData.start + modelData.ms
                                 color: current ? win.mix(theme.track, theme.muted, hovered ? 1 : 0.9)
                                                : win.mix(theme.track, theme.muted, hovered ? 0.6 : 0.3)
                                 // Survol : la pastille se marque, pour montrer qu'on peut cliquer
